@@ -160,7 +160,7 @@ export const CITY_CONFIGS: Record<string, CityConfig> = {
   rome: {
     name: 'Rome',
     center: [41.9028, 12.4964],
-    zoom: 12.75,
+    zoom: 14.75,
     timezone: 'Europe/Rome',
     planning: {
       distances: {

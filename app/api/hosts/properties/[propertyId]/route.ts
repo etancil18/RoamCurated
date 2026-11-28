@@ -175,6 +175,9 @@ function normalizeCityKey(
 
     lisbon: 'lisbon',
     lisboa: 'lisbon',
+
+    rome: 'rome',
+    roma: 'rome',
   }
 
   return aliases[raw] ?? raw

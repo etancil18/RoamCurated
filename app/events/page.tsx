@@ -30,6 +30,7 @@ const AVAILABLE_CITIES = [
   'porto',
   'london',
   'la',
+  'rome',
 ]
 
 const AVAILABLE_TAGS = ['music', 'rooftop', 'gallery', 'food', 'comedy']
@@ -77,7 +78,7 @@ export default function EventsPage() {
   }, [city])
 
   const { events, loading, error, refetch } = useEvents(
-    city as 'atl' | 'nyc' | 'lisbon' | 'porto' | 'london' | 'la',
+    city as 'atl' | 'nyc' | 'lisbon' | 'porto' | 'london' | 'la' | 'rome',
     7,
     selectedTags,
     true,
@@ -518,7 +519,7 @@ export default function EventsPage() {
                           onClick={() => handleTicketClick(ev)}
                           className="inline-flex min-h-[36px] items-center justify-center rounded-xl border border-violet-300/30 bg-violet-500 px-3 py-2 text-xs font-black text-white transition hover:bg-violet-400"
                         >
-                          Tickets / RSVP
+                          Tickets / Link
                         </a>
                       )}
                     </div>

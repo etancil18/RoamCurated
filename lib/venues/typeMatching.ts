@@ -226,7 +226,7 @@ export const DAYPART_TYPE_MAP = {
     'music venue'
   ],
 
-  latenight: [
+  late: [
     'club',
     'lounge',
     'speakeasy',
@@ -240,7 +240,7 @@ export type DayPart =
   | 'morning'
   | 'midday'
   | 'evening'
-  | 'latenight'
+  | 'late'
 
 export function venueMatchesDayPart(
   venue: Venue,

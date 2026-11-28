@@ -12,7 +12,7 @@ interface FavoriteRow {
 }
 
 export function useFavorites(
-  city: 'atl' | 'nyc' | 'lisbon' | 'porto' | 'london' | 'la'
+  city: 'atl' | 'nyc' | 'lisbon' | 'porto' | 'london' | 'la' | 'rome'
 ) {
   const [favorites, setFavorites] = useState<(Venue & { city: string })[]>([])
   const [loading, setLoading] = useState(true)

@@ -38,6 +38,7 @@ type PassportSnapshot = {
   xp: number
   level: number
   progressToNextLevel: number
+  xpRequiredForNextLevel: number
   progressPercent: number
 }
 
@@ -124,10 +125,12 @@ const EMPTY_COMPETITION_STATS:
     competitionWins: 0,
   }
 
+
 const EMPTY_SNAPSHOT: PassportSnapshot = {
   xp: 0,
   level: 1,
   progressToNextLevel: 0,
+  xpRequiredForNextLevel: 100,
   progressPercent: 0,
 }
 
@@ -415,6 +418,7 @@ export default function RoamPassport() {
     xp,
     level,
     progressToNextLevel,
+    xpRequiredForNextLevel,
     progressPercent,
   } = passportSnapshot
 
@@ -554,8 +558,8 @@ export default function RoamPassport() {
                 </p>
 
                 <p className="mt-1 text-xs font-semibold text-zinc-400">
-                  {progressToNextLevel} of
-                  250 XP
+                  {progressToNextLevel} of{" "}
+                  {xpRequiredForNextLevel} XP
                 </p>
               </div>
 

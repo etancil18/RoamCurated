@@ -1,4 +1,3 @@
-
 import { createServerClient } from '@/lib/supabase/server'
 import { NextResponse } from 'next/server'
 
@@ -13,6 +12,9 @@ const SUPPORTED_HOST_CITIES = new Set([
 
   // 🇺🇸 Los Angeles
   'la',
+
+  // 🇮🇹 Rome
+  'rome',
 ])
 
 /* ------------------------------------------------ */
@@ -215,6 +217,17 @@ function normalizeCityKey(input: string) {
 
     lisbon: 'lisbon',
     lisboa: 'lisbon',
+
+    rome: 'rome',
+    roma: 'rome',
+    'rome italy': 'rome',
+    'rome, italy': 'rome',
+    'roma italia': 'rome',
+    'roma, italia': 'rome',
+    'rome lazio': 'rome',
+    'rome, lazio': 'rome',
+    'roma lazio': 'rome',
+    'roma, lazio': 'rome',
   }
 
   return aliases[raw] ?? raw
@@ -321,7 +334,7 @@ export async function POST(req: Request) {
         )
       }
 
-      const venuesById = new Map(
+const venuesById = new Map(
         (matchingVenues ?? []).map((venue) => [
           venue.id.toLowerCase(),
           venue,

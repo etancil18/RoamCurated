@@ -23,6 +23,7 @@ import portoData from '@/data/porto'
 import lisbonData from '@/data/lisbon'
 import londonData from '@/data/london'
 import losAngelesData from '@/data/losangeles'
+import romeData from '@/data/rome'
 
 // Raw data remains untrusted until normalized
 const RAW_CITY_DATA:
@@ -47,6 +48,9 @@ const RAW_CITY_DATA:
 
     la:
       losAngelesData,
+
+    rome:
+      romeData,
   }
 
 type Event = {

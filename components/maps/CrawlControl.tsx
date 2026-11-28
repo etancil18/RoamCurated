@@ -20,7 +20,7 @@ export type CrawlControlProps = {
   onRoute: (route: Venue[]) => void
   selectedThemeId: string
   customStart?: { lat: number; lon: number } | null
-  city: 'atl' | 'nyc' | 'lisbon' | 'porto' | 'london' | 'la' | null
+  city: 'atl' | 'nyc' | 'lisbon' | 'porto' | 'london' | 'la' | 'rome' | null
   onGenerateRoute: () => Promise<void>
   onClearRoute?: () => void
   hasGeneratedRoute?: boolean

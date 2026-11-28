@@ -10,6 +10,7 @@ import portoData from "@/data/porto";
 import lisbonData from "@/data/lisbon";
 import londonData from "@/data/london";
 import losAngelesData from "@/data/losangeles";
+import romeData from "@/data/rome";
 
 export type ThemeCity =
   | "atl"
@@ -17,7 +18,8 @@ export type ThemeCity =
   | "porto"
   | "lisbon"
   | "london"
-  | "la";
+  | "la"
+  | "rome";
 
 const RAW_CITY_DATA: Record<ThemeCity, readonly unknown[]> = {
   atl: atlantaData,
@@ -26,6 +28,7 @@ const RAW_CITY_DATA: Record<ThemeCity, readonly unknown[]> = {
   lisbon: lisbonData,
   london: londonData,
   la: losAngelesData,
+  rome: romeData,
 };
 
 // Cache normalized, canonical records per server process.

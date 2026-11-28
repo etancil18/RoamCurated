@@ -43,6 +43,7 @@ import LISBON_VENUES from '@/data/lisbon'
 import PORTO_VENUES from '@/data/porto'
 import LONDON_VENUES from '@/data/london'
 import LOS_ANGELES_VENUES from '@/data/losangeles'
+import ROME_VENUES from '@/data/rome'
 
 /* ------------------------------------------------ */
 /* Dataset registry                                 */
@@ -68,6 +69,8 @@ const STATIC_CITY_DATASETS: Record<string, any[]> = {
   lisboa: LISBON_VENUES,
 
   porto: PORTO_VENUES,
+
+  rome: ROME_VENUES,
 }
 
 /* ------------------------------------------------ */

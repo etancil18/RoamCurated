@@ -8,7 +8,7 @@ interface FavoritesModalProps {
   favorites: Venue[]
   loading: boolean
   route?: Venue[]
-  city: 'atl' | 'nyc' | 'lisbon' | 'porto' | 'london' | 'la'
+  city: 'atl' | 'nyc' | 'lisbon' | 'porto' | 'london' | 'la' | 'rome'
   onInsert: (venue: Venue, index: number) => void
   onClose: () => void
 }

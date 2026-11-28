@@ -15,7 +15,7 @@ const DEFAULTS = {
 };
 
 const CITY_DISTANCE_THRESHOLDS: Record<
-  "atl" | "nyc" | "lisbon" | "porto" | "london" | "la",
+  "atl" | "nyc" | "lisbon" | "porto" | "london" | "la" | "rome",
   Record<"tight" | "medium" | "loose", number>
 > = {
   atl: { tight: 1200, medium: 3000, loose: 4500 },
@@ -24,6 +24,7 @@ const CITY_DISTANCE_THRESHOLDS: Record<
   porto: { tight: 255, medium: 550, loose: 1000 },
   london: { tight: 500, medium: 1100, loose: 1800 },
   la: { tight: 1800, medium: 4000, loose: 7000 },
+  rome: { tight: 400, medium: 900, loose: 1500 },
 };
 
 const CANDIDATE_PASSES = [
@@ -88,7 +89,7 @@ export interface ThemeRouteOptions {
   venues: Venue[];
   maxStops?: number;
   filterOpen?: boolean;
-  city?: "atl" | "nyc" | "lisbon" | "porto" | "london" | "la";
+  city?: "atl" | "nyc" | "lisbon" | "porto" | "london" | "la" | "rome";
   tightness?: "tight" | "medium" | "loose";
   maxDistanceMeters?: number;
   eventOnly?: boolean;

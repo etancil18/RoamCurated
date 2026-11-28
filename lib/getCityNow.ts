@@ -17,6 +17,7 @@ const CITY_SLUG_ALIASES: Record<string, string> = {
   'los angeles': 'la',
   miami: 'mia',
   london: 'london',
+  rome: 'rome',
 }
 
 /**

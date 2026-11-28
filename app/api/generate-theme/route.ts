@@ -36,7 +36,7 @@ export async function POST(req: NextRequest) {
       userLat: number;
       userLon: number;
       options?: Record<string, any>;
-      city?: "atl" | "nyc" | "lisbon" | "porto" | "london" | "la";
+      city?: "atl" | "nyc" | "lisbon" | "porto" | "london" | "la" | "rome";
       plannedStartAt?: string;
     };
 
@@ -74,13 +74,14 @@ export async function POST(req: NextRequest) {
         city !== "lisbon" &&
         city !== "porto" &&
         city !== "london" &&
-        city !== "la"
+        city !== "la" &&
+        city !== "rome"
       )
     ) {
       return NextResponse.json(
         {
           error:
-            "Missing or invalid city (must be atl, nyc, lisbon, porto, london, or la).",
+            "Missing or invalid city (must be atl, nyc, lisbon, porto, london, la, or rome).",
         },
         { status: 400 }
       );

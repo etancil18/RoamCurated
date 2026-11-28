@@ -33,7 +33,7 @@ type Event = {
 }
 
 export function useEvents(
-  city: 'atl' | 'nyc' | 'lisbon' | 'porto' | 'london' | 'la' | null,
+  city: 'atl' | 'nyc' | 'lisbon' | 'porto' | 'london' | 'la' | 'rome' | null,
   daysAhead = 7,
   tags?: string[],
   activeOnly = true,

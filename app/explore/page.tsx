@@ -156,6 +156,7 @@ const CITY_OPTIONS = [
   { value: 'los angeles', label: 'Los Angeles' },
   { value: 'lisbon', label: 'Lisbon' },
   { value: 'porto', label: 'Porto' },
+  { value: 'rome', label: 'Rome' },
 ] as const
 
 /**

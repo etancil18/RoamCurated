@@ -1,4 +1,3 @@
-
 import type { Venue } from "@/types/venue";
 import type { CrawlTheme } from "@/lib/theme-engine/types";
 import { getDistanceMeters } from "@/utils/geoUtils";
@@ -9,7 +8,7 @@ import {
   tagMatchScore,
 } from "@/utils/typeUtils";
 
-type SupportedCity = "nyc" | "atl" | "lisbon" | "porto" | "london" | "la";
+type SupportedCity = "nyc" | "atl" | "lisbon" | "porto" | "london" | "la" | "rome";
 
 const DATE_NIGHT_BLOCKED_TYPES = [
   "fitness",
@@ -103,6 +102,14 @@ function distanceScore(
     if (meters < 1400) return 0.6;
     if (meters < 2200) return 0.2;
     return -meters / 1400;
+  }
+
+  // 🇮🇹 Rome (walkable historic core, irregular streets + dispersed districts)
+  if (city === "rome") {
+    if (meters < 550) return 1;
+    if (meters < 1100) return 0.6;
+    if (meters < 1800) return 0.2;
+    return -meters / 1100;
   }
 
   // 🇺🇸 Atlanta (default — sprawled)

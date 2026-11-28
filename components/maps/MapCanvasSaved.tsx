@@ -38,6 +38,7 @@ type SavedMapCity =
   | 'porto'
   | 'london'
   | 'la'
+  | 'rome'
 
 type MapboxDirectionsResponse = {
   routes?: Array<{
@@ -59,6 +60,7 @@ const defaultCenter: Record<
   porto: [41.1579, -8.6291],
   london: [51.5072, -0.1276],
   la: [34.0522, -118.2437],
+  rome: [41.9028, 12.4964],
 }
 
 function isValidCoordinate(

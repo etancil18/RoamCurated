@@ -23,7 +23,7 @@ type EventRecord = {
  * original current-time behavior.
  */
 export async function fetchLiveEventsForCity(
-  city: "atl" | "nyc" | "lisbon" | "porto" | "london" | "la",
+  city: "atl" | "nyc" | "lisbon" | "porto" | "london" | "la" | "rome",
   plannedStartAt?: string | Date
 ): Promise<Venue[]> {
   const supabase = await supabaseServerApi();

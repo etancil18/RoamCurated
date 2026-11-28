@@ -3578,7 +3578,7 @@ const londonData = [
     "lat": "51.5112198",
     "lon": "-0.1226052",
     "link": "https://www.instagram.com/abuelocafeuk",
-    "cover": "img/venues/Abuelo-ldn.jpg",
+    "cover": "img/venues/Abuelo-ldn.png",
     "openNow": "TRUE",
     "hours": [
       "Sunday: 9:00 AM–5:00 PM",

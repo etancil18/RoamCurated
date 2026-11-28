@@ -451,6 +451,53 @@ export default function CollectionShareSheet({
           )
         }
 
+        const filename =
+          buildStoryFilename(
+            data.slug
+          )
+
+        const file =
+          new File(
+            [
+              blob,
+            ],
+            filename,
+            {
+              type:
+                blob.type ||
+                'image/png',
+            }
+          )
+
+        const canShareFile =
+          typeof navigator.share ===
+            'function' &&
+          typeof navigator.canShare ===
+            'function' &&
+          navigator.canShare({
+            files: [
+              file,
+            ],
+          })
+
+        if (canShareFile) {
+          await navigator.share({
+            files: [
+              file,
+            ],
+            title:
+              'Roam Story',
+          })
+
+          setShareStatus({
+            type: 'success',
+            message:
+              'Story image opened in your device share options. Choose Save Image to add it to Photos, or send it directly to another app.',
+          })
+
+          return
+        }
+
         const objectUrl =
           URL.createObjectURL(
             blob
@@ -466,9 +513,7 @@ export default function CollectionShareSheet({
             objectUrl
 
           anchor.download =
-            buildStoryFilename(
-              data.slug
-            )
+            filename
 
           anchor.rel =
             'noopener'
@@ -493,9 +538,15 @@ export default function CollectionShareSheet({
         setShareStatus({
           type: 'success',
           message:
-            'Story image saved. Add it to Instagram Stories and attach the Collection link.',
+            'Story image downloaded.',
         })
       } catch (error) {
+        if (
+          isShareAbortError(error)
+        ) {
+          return
+        }
+
         console.error(
           '[collection share] Story image save failed:',
           error
@@ -504,7 +555,7 @@ export default function CollectionShareSheet({
         setShareStatus({
           type: 'error',
           message:
-            'Could not save the Story image. Try opening the preview and saving it from your browser.',
+            'Could not open the Story image options. Try opening the preview and saving it manually.',
         })
       } finally {
         setIsSaving(false)
@@ -899,14 +950,14 @@ export default function CollectionShareSheet({
                     <span className="min-w-0">
                       <span className="block text-sm font-semibold text-white">
                         {isSaving
-                          ? 'Saving image…'
-                          : 'Save Story image'}
+                          ? 'Preparing image…'
+                          : 'Save / share Story image'}
                       </span>
 
                       <span className="mt-0.5 block text-xs text-neutral-400">
-                        Add it to
+                        Save to Photos
+                        or send to
                         Instagram
-                        Stories
                       </span>
                     </span>
                   </span>
@@ -972,9 +1023,10 @@ export default function CollectionShareSheet({
                     </p>
 
                     <p className="mt-1 text-xs leading-5 text-neutral-400">
-                      Save the Story
-                      image, add it to
-                      your Story, then
+                      Open the Story
+                      image options,
+                      save the artwork
+                      to Photos, then
                       use Instagram&apos;s
                       link sticker for
                       this Collection.

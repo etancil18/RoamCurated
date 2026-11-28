@@ -10,9 +10,9 @@ import {
 import { logEvent } from '@/lib/logEvent'
 
 interface ControlPanelProps {
-  city: 'atl' | 'nyc' | 'lisbon' | 'porto' | 'london' | 'la' | null
+  city: 'atl' | 'nyc' | 'lisbon' | 'porto' | 'london' | 'la' | 'rome' | null
   onCityChange: (
-    city: 'atl' | 'nyc' | 'lisbon' | 'porto' | 'london' | 'la'
+    city: 'atl' | 'nyc' | 'lisbon' | 'porto' | 'london' | 'la' | 'rome'
   ) => void
   searchTerm: string
   setSearchTerm: (term: string) => void
