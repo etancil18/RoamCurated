@@ -55,6 +55,7 @@
     "rrule": "^2.8.1",
     "sanitize-html": "^2.18.1",
     "server-only": "^0.0.1",
+    "sharp": "^0.35.6",
     "stripe": "^20.4.0",
     "tailwind-merge": "^3.4.0",
     "uuid": "^13.0.0",

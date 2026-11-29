@@ -4,6 +4,17 @@ import 'server-only'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { supabaseAdmin } from '@/lib/supabase/admin'
 
+// =====================================================
+// INSPIRED OUTINGS — EDITION REFERRAL
+//
+// Server-only signed referral creation.
+// No changes to existing Edition publication rules.
+// =====================================================
+
+import {
+  createEditionReferral,
+} from '@/lib/editorial/editionReferral.server'
+
 const UUID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
@@ -358,7 +369,7 @@ function withCreators(
  *
  * Absolute URLs and existing root-relative paths are preserved.
  */
-function normalizeEditorialImageUrl(
+export function normalizeEditorialImageUrl(
   value: string | null | undefined,
 ): string | null {
   const image = value?.trim()
@@ -862,8 +873,32 @@ export async function getPublicEdition(
           venue?.cover ??
           null,
         ),
-        venue_href:
-          `/venue-profile/${encodeURIComponent(item.venue_id)}`,
+
+        // =====================================================
+        // INSPIRED OUTINGS — EDITION REFERRAL
+        //
+        // Preserve the canonical venue-profile destination.
+        // Append a signed, expiring referral identifying
+        // this published Edition and this featured venue.
+        //
+        // No changes to venue selection, ordering, or
+        // existing editorial content.
+        // =====================================================
+
+        venue_href: (() => {
+          const referral = createEditionReferral({
+            editionId: edition.id,
+            venueId: item.venue_id,
+          })
+
+          const params = new URLSearchParams({
+            edition_ref: referral,
+          })
+
+          return `/venue-profile/${encodeURIComponent(
+            item.venue_id,
+          )}?${params.toString()}`
+        })(),
       }
     },
   )

@@ -13,6 +13,15 @@ type VenueBuildFlowButtonProps = {
   venueId: string
   venueName: string
   city: string | null
+
+  // ==========================================================
+  // INSPIRED OUTINGS — EDITION REFERRAL
+  //
+  // Optional, server-verified referral supplied by the
+  // venue-profile page. Ordinary venue visits are unaffected.
+  // ==========================================================
+
+  editionReferral?: string | null
 }
 
 function getMapFlowHref({
@@ -89,10 +98,62 @@ function logVenueFlowClick({
   }
 }
 
+// ============================================================
+// INSPIRED OUTINGS — AUTHENTICATED ATTRIBUTION REQUEST
+//
+// The server endpoint is authoritative. It verifies:
+// - The authenticated Supabase user
+// - The signed and unexpired Edition referral
+// - The Edition's public publication eligibility
+// - The venue's membership in the Edition
+// - Daily deduplication
+//
+// The browser does not supply a user ID or event date.
+//
+// Attribution is intentionally separate from logEvent()
+// and must never prevent the existing Flow navigation.
+// ============================================================
+
+async function recordEditionInspiration(
+  editionReferral: string | null | undefined,
+): Promise<void> {
+  if (!editionReferral) return
+
+  try {
+    const response = await fetch(
+      '/api/editions/inspirations',
+      {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        credentials: 'same-origin',
+        cache: 'no-store',
+        body: JSON.stringify({
+          referral: editionReferral,
+        }),
+      },
+    )
+
+    if (!response.ok) {
+      console.warn(
+        '[VenueBuildFlowButton] Edition inspiration was not recorded:',
+        response.status,
+      )
+    }
+  } catch (error) {
+    console.warn(
+      '[VenueBuildFlowButton] Edition inspiration request failed:',
+      error,
+    )
+  }
+}
+
 export default function VenueBuildFlowButton({
   venueId,
   venueName,
   city,
+  editionReferral = null,
 }: VenueBuildFlowButtonProps) {
   const {
     user,
@@ -120,6 +181,37 @@ export default function VenueBuildFlowButton({
       })
     : null
 
+  // ==========================================================
+  // INSPIRED OUTINGS — GOOGLE AUTHENTICATION RETURN
+  //
+  // Google OAuth leaves the current page and therefore cannot
+  // rely on the existing in-memory onAuthenticated callback.
+  //
+  // For a valid Edition referral, OAuth returns to this venue
+  // profile with the signed referral intact.
+  //
+  // The authenticated visitor can then click Build a Flow.
+  // Merely returning from OAuth does not count an outing.
+  //
+  // Without an Edition referral, the existing post-auth
+  // destination remains unchanged.
+  // ==========================================================
+
+  const venueProfileHref = (() => {
+    const path =
+      `/venue-profile/${encodeURIComponent(normalizedVenueId)}`
+
+    if (!editionReferral) {
+      return path
+    }
+
+    const params = new URLSearchParams({
+      edition_ref: editionReferral,
+    })
+
+    return `${path}?${params.toString()}`
+  })()
+
   const handleGuestBuildFlow = useCallback(() => {
     if (!flowHref) return
 
@@ -136,9 +228,74 @@ export default function VenueBuildFlowButton({
     async () => {
       if (!flowHref) return
 
+      // ======================================================
+      // INSPIRED OUTINGS — EMAIL/PASSWORD AUTH CONTINUATION
+      //
+      // RoamAuthForm awaits onAuthenticated and does not
+      // perform an additional redirect in this path.
+      //
+      // The guest has now authenticated and is continuing
+      // the original Build a Flow action.
+      //
+      // Opening the authentication sheet alone never counts.
+      // ======================================================
+
+      await recordEditionInspiration(editionReferral)
+
       window.location.assign(flowHref)
     },
-    [flowHref],
+    [flowHref, editionReferral],
+  )
+
+  // ==========================================================
+  // INSPIRED OUTINGS — AUTHENTICATED BUILD FLOW CLICK
+  //
+  // Only Edition-attributed ordinary left-click navigation
+  // waits for the server to record the event.
+  //
+  // Non-Edition clicks retain the original Link behavior.
+  // Modified clicks retain normal browser link behavior.
+  //
+  // Recording failures never block Flow generation.
+  // ==========================================================
+
+  const handleAuthenticatedBuildFlowClick = useCallback(
+    (event: React.MouseEvent<HTMLAnchorElement>) => {
+      logVenueFlowClick({
+        venueId: normalizedVenueId,
+        city: normalizedCity,
+        authenticated: true,
+      })
+
+      if (!editionReferral || !flowHref) {
+        return
+      }
+
+      if (
+        event.button !== 0 ||
+        event.metaKey ||
+        event.ctrlKey ||
+        event.shiftKey ||
+        event.altKey ||
+        event.defaultPrevented
+      ) {
+        return
+      }
+
+      event.preventDefault()
+
+      void (async () => {
+        await recordEditionInspiration(editionReferral)
+
+        window.location.assign(flowHref)
+      })()
+    },
+    [
+      normalizedVenueId,
+      normalizedCity,
+      editionReferral,
+      flowHref,
+    ],
   )
 
   const buttonClassName = [
@@ -179,13 +336,7 @@ export default function VenueBuildFlowButton({
       {user ? (
         <Link
           href={flowHref}
-          onClick={() => {
-            logVenueFlowClick({
-              venueId: normalizedVenueId,
-              city: normalizedCity,
-              authenticated: true,
-            })
-          }}
+          onClick={handleAuthenticatedBuildFlowClick}
           className={buttonClassName}
         >
           Build a Flow
@@ -212,7 +363,13 @@ export default function VenueBuildFlowButton({
         title="Your next Flow starts here"
         description={`Sign in or create your Roam account to build a personalized Flow starting at ${venueName}.`}
         submitLabel="Continue to your Flow"
-        postAuthPath={flowHref}
+
+        // INSPIRED OUTINGS — PRESERVE GOOGLE OAUTH REFERRAL
+        postAuthPath={
+          editionReferral
+            ? venueProfileHref
+            : flowHref
+        }
       >
         <div className="mt-4 border-t border-white/10 pt-4 text-center">
           <p className="mb-3 text-xs leading-5 text-neutral-400">

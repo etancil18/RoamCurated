@@ -6,6 +6,7 @@ import {
   ArrowUpRight,
   Instagram,
   Music2,
+  Footprints,
 } from 'lucide-react'
 
 import {
@@ -14,6 +15,41 @@ import {
 } from '@/lib/editorial/publicEditions'
 
 import RoamEditionReader from './RoamEditionReader'
+
+// ============================================================
+// COMMUNITY'S EDITION — PUBLIC SUMMARY
+//
+// Additive, server-only read model for an explicitly enabled
+// Edition community invitation and Inspired Outings count.
+//
+// Does not change the original editorial data loader.
+// ============================================================
+
+import {
+  getPublicEditionCommunitySummary,
+} from '@/lib/editorial/publicEditionCommunity.server'
+
+// ============================================================
+// COMMUNITY'S EDITION — APPROVED OTHER ANSWERS
+//
+// Read-only presentation of approved community contributions.
+// Kept entirely separate from the original Edition reader.
+// ============================================================
+
+import EditionCommunityAnswers from '@/components/editorial/EditionCommunityAnswers'
+
+// ============================================================
+// COMMUNITY'S EDITION — AUTHENTICATED SUBMISSIONS
+//
+// Additive venue recommendation form.
+//
+// The component uses the existing authenticated contribution
+// endpoint and respects the Edition's submissionsOpen setting.
+//
+// No changes to the original editorial reader or Flow logic.
+// ============================================================
+
+import EditionCommunitySubmission from '@/components/editorial/EditionCommunitySubmission'
 
 // ============================================================
 // ROAM EDITIONS — BUSINESS ANALYTICS
@@ -195,6 +231,26 @@ export default async function EditionReaderPage({
     edition.id,
   )
 
+  // ==========================================================
+  // COMMUNITY'S EDITION — PUBLIC SUMMARY
+  //
+  // Load only after the existing public Edition loader has
+  // successfully verified publication eligibility.
+  //
+  // Returns null for Editions without enabled community
+  // configuration. Existing Editions remain unchanged.
+  //
+  // This is read-only:
+  // - No contribution creation
+  // - No moderation mutations
+  // - No Inspired Outing event recording
+  // ==========================================================
+
+  const community =
+    await getPublicEditionCommunitySummary(
+      edition.id,
+    )
+
   const publicationDate = formatPublicationDate(
     edition.published_at,
   )
@@ -205,7 +261,7 @@ export default async function EditionReaderPage({
   // EDITORIAL CREDIT — PUBLIC CREATOR SOCIAL LINKS
   //
   // publicEditions.ts returns only explicitly public
-  // Instagram/TikTok links from creator_social_links.
+  // // Instagram/TikTok links from creator_social_links.
   //
   // Roam Selects editions do not imply creator endorsement.
   // ==========================================================
@@ -371,6 +427,68 @@ export default async function EditionReaderPage({
                   ? 'Place'
                   : 'Places'}
               </span>
+
+              {/* ==================================================
+
+                  EDITION — INSPIRED OUTINGS
+
+                  Position the existing Inspired Outings count
+                  alongside the Edition's city, publication
+                  date, and curated place count.
+
+                  Inspired Outings represents the impact of
+                  the Edition as a whole, rather than only
+                  its community contributions.
+
+                  Preserve the actual aggregate of deduplicated
+                  authenticated Build Flow actions.
+
+                  This is not a count of completed physical
+                  outings or confirmed venue visits.
+
+                  Retain the existing community-summary
+                  availability gate, singular/plural formatting,
+                  number formatting, and accessible explanation.
+
+                  No changes to the underlying count, aggregation,
+                  attribution, or event recording.
+
+                  ================================================== */}
+
+              {community && (
+                <span
+                  className="inline-flex items-center gap-x-3"
+                  title="Times a Roamer chose to build a Flow from a place discovered through this Edition."
+                >
+                  <span
+                    aria-hidden="true"
+                    className="h-1 w-1 shrink-0 rounded-full bg-[#d2ab86]/50"
+                  />
+
+                  <span className="inline-flex items-center gap-1.5 whitespace-nowrap text-[#d2ab86]">
+                    <Footprints
+                      aria-hidden="true"
+                      className="h-3.5 w-3.5 shrink-0"
+                    />
+
+                    <span>
+                      <span className="tabular-nums">
+                        {community.inspiredOutings.toLocaleString(
+                          'en-US',
+                        )}
+                      </span>
+                      {' inspired '}
+                      {community.inspiredOutings === 1
+                        ? 'outing'
+                        : 'outings'}
+
+                      <span className="sr-only">
+                        {'. Times a Roamer chose to build a Flow from a place discovered through this Edition.'}
+                      </span>
+                    </span>
+                  </span>
+                </span>
+              )}
             </div>
 
             {/* ==================================================
@@ -550,10 +668,113 @@ export default async function EditionReaderPage({
         </div>
 
         {/* ==================================================
+            COMMUNITY'S EDITION — OTHER ANSWERS
+
+            Additive public invitation beneath the existing
+            two-column editorial experience.
+
+            This section renders only for Editions with an
+            explicitly enabled community configuration.
+
+            It does not interfere with the swipeable reader,
+            soundtrack, analytics, editorial content, or footer.
+
+            Inspired Outings is presented alongside the
+            original Edition's editorial metadata above.
+
+            Approved community contributions are displayed
+            separately from the original curated Edition.
+
+            Submission controls are independently gated by
+            the Edition's submissionsOpen configuration.
+            ================================================== */}
+
+        {community && (
+          <section
+            aria-labelledby="edition-community-heading"
+            className="mx-auto mt-16 max-w-6xl border-t border-white/[0.09] pt-10 sm:mt-20 sm:pt-12"
+          >
+            {/* ==================================================
+
+                COMMUNITY'S EDITION — EDITORIAL REFINEMENT
+
+                Establish one unified community introduction.
+
+                Preserve the database-managed heading and
+                question without introducing additional copy.
+
+                Remove the oversized two-column introduction
+                and standalone Inspired Outings metric card.
+
+                Inspired Outings now belongs to the Edition's
+                primary editorial metadata, leaving the
+                community introduction focused exclusively
+                on its heading and editorial question.
+
+                No changes to the underlying count, aggregation,
+                attribution, or event recording.
+
+                ================================================== */}
+
+            <div className="min-w-0">
+              <h2
+                id="edition-community-heading"
+                className="mt-3 break-words font-serif text-[clamp(2.25rem,4.5vw,3.75rem)] font-normal leading-[1.05] tracking-[-0.045em] text-[#f5f3ef]"
+              >
+                {community.heading}
+              </h2>
+
+              <p className="mt-3 max-w-2xl text-sm leading-7 text-[#d6cfc7] sm:text-base">
+                {community.question}
+              </p>
+            </div>
+
+            {/* ==================================================
+                COMMUNITY'S EDITION — APPROVED OTHER ANSWERS
+
+                Read-only cards for approved venue contributions.
+
+                The component returns null when there are
+                no approved answers.
+
+                Each venue link retains its signed,
+                contribution-specific Edition referral.
+
+                No modifications to the original Edition
+                reader, editorial venue slides, or Flow logic.
+                ================================================== */}
+
+            <EditionCommunityAnswers
+              editionId={community.editionId}
+              contributions={community.contributions}
+            />
+
+            {/* ==================================================
+                COMMUNITY'S EDITION — AUTHENTICATED SUBMISSIONS
+
+                Additive submission interface beneath approved
+                community answers.
+
+                The form renders only when submissionsOpen is
+                true and authenticates guests before submission.
+
+                Valid authenticated answers publish immediately.
+                Community contributions cannot modify curated
+                Edition slides.
+                ================================================== */}
+
+            <EditionCommunitySubmission
+              editionId={community.editionId}
+              submissionsOpen={community.submissionsOpen}
+            />
+          </section>
+        )}
+
+        {/* ==================================================
             FOOTER — RETURN TO THE LIBRARY
             ================================================== */}
 
-         <footer className="mt-24 border-t border-white/[0.09] pt-6">
+        <footer className="mt-24 border-t border-white/[0.09] pt-6">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <span className="text-xs font-semibold uppercase tracking-[0.2em] text-[#d2ab86]">
               Roam Editions
@@ -561,7 +782,7 @@ export default async function EditionReaderPage({
 
             <Link
               href="/editions"
-              className="inline-flex min-h-11 items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.15em] text-[#d2ab86] transition hover:text-[#f1d0af] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#d2ab86]"
+              className="inline-flex min-h-11 items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.15em] text-[#d2ab86] transition hover:text-[#f1d0af] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#d2ab86]"
             >
               Back to the Collection
 

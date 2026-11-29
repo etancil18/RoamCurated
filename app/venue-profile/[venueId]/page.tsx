@@ -9,6 +9,14 @@ import {
   loadCurrentCommunityPlaceIntelligenceForVenue,
 } from '@/lib/community-signals/liveIntelligence.server'
 
+// ============================================================
+// INSPIRED OUTINGS — VERIFIED EDITION REFERRAL
+// ============================================================
+
+import {
+  verifyEditionReferral,
+} from '@/lib/editorial/editionReferral.server'
+
 import HeroBanner from '@/components/venue-profile/HeroBanner'
 import SocialLinks from '@/components/venue-profile/SocialLinks'
 import VenueHours from '@/components/venue-profile/VenueHours'
@@ -34,6 +42,18 @@ import {
 
 type Params = { venueId: string }
 
+// ============================================================
+// INSPIRED OUTINGS — QUERY CONTRACT
+//
+// Next.js App Router supplies URL search parameters.
+// Unrelated query parameters remain unaffected.
+// ============================================================
+
+type VenueProfileSearchParams = {
+  edition_ref?: string | string[]
+  [key: string]: string | string[] | undefined
+}
+
 function toNumberOrNull(value: unknown) {
   if (typeof value === 'number') {
     return Number.isFinite(value) ? value : null
@@ -52,10 +72,43 @@ function toNumberOrNull(value: unknown) {
 
 export default async function VenueProfilePage({
   params,
+  searchParams,
 }: {
   params: Params
+  searchParams: Promise<VenueProfileSearchParams>
 }) {
   const { venueId } = await params
+
+  // ==========================================================
+  // INSPIRED OUTINGS — EDITION REFERRAL
+  //
+  // Only pass a signed, unexpired referral when its venue ID
+  // matches the venue being displayed.
+  //
+  // This does not record an Inspired Outing. The authenticated
+  // Build Flow action and its server endpoint own that event.
+  //
+  // An invalid or unrelated referral does not interrupt
+  // normal venue-profile rendering.
+  // ==========================================================
+
+  const query = await searchParams
+
+  const rawEditionReferral =
+    typeof query.edition_ref === 'string'
+      ? query.edition_ref
+      : null
+
+  const verifiedEditionReferral =
+    rawEditionReferral
+      ? verifyEditionReferral(rawEditionReferral)
+      : null
+
+  const editionReferral =
+    verifiedEditionReferral?.venueId === venueId
+      ? rawEditionReferral
+      : null
+
   const supabase = await supabaseServerApi()
 
   const {
@@ -630,6 +683,9 @@ export default async function VenueProfilePage({
                     venueId={normalizedVenue.id}
                     venueName={normalizedVenue.name}
                     city={normalizedVenue.city ?? null}
+
+                    // INSPIRED OUTINGS — VERIFIED EDITION REFERRAL
+                    editionReferral={editionReferral}
                   />
                 </div>
 
@@ -651,7 +707,6 @@ export default async function VenueProfilePage({
                       [&_p]:text-slate-400
                     "
                   >
-
                     <VenueBookingButtons
                       bookingOptions={
                         bookingOptions

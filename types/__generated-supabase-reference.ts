@@ -8192,6 +8192,228 @@ export type Database = {
         }
         Relationships: []
       }
+      roam_editorial_edition_community_config: {
+        Row: {
+          created_at: string
+          edition_id: string
+          heading: string
+          is_enabled: boolean
+          question: string
+          submissions_open: boolean
+          updated_at: string
+        }
+        Insert: {
+          created_at?: string
+          edition_id: string
+          heading?: string
+          is_enabled?: boolean
+          question: string
+          submissions_open?: boolean
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          edition_id?: string
+          heading?: string
+          is_enabled?: boolean
+          question?: string
+          submissions_open?: boolean
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "roam_editorial_edition_community_config_edition_id_fkey"
+            columns: ["edition_id"]
+            isOneToOne: true
+            referencedRelation: "roam_editorial_editions"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      roam_editorial_edition_context_slides: {
+        Row: {
+          after_item_id: string
+          body: string
+          created_at: string
+          creator_media_id: string | null
+          edition_id: string
+          heading: string | null
+          id: string
+          image_source: string
+          position: number
+          updated_at: string
+        }
+        Insert: {
+          after_item_id: string
+          body: string
+          created_at?: string
+          creator_media_id?: string | null
+          edition_id: string
+          heading?: string | null
+          id?: string
+          image_source?: string
+          position?: number
+          updated_at?: string
+        }
+        Update: {
+          after_item_id?: string
+          body?: string
+          created_at?: string
+          creator_media_id?: string | null
+          edition_id?: string
+          heading?: string | null
+          id?: string
+          image_source?: string
+          position?: number
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "roam_context_slides_creator_media_fk"
+            columns: ["creator_media_id"]
+            isOneToOne: false
+            referencedRelation: "creator_collection_media"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "roam_context_slides_edition_fk"
+            columns: ["edition_id"]
+            isOneToOne: false
+            referencedRelation: "roam_editorial_editions"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "roam_context_slides_parent_item_fk"
+            columns: ["edition_id", "after_item_id"]
+            isOneToOne: false
+            referencedRelation: "roam_editorial_edition_items"
+            referencedColumns: ["edition_id", "id"]
+          },
+        ]
+      }
+      roam_editorial_edition_contributions: {
+        Row: {
+          created_at: string
+          edition_id: string
+          featured_at: string | null
+          id: string
+          observation: string
+          reviewed_at: string | null
+          reviewed_by: string | null
+          status: string
+          updated_at: string
+          user_id: string
+          venue_id: string
+        }
+        Insert: {
+          created_at?: string
+          edition_id: string
+          featured_at?: string | null
+          id?: string
+          observation: string
+          reviewed_at?: string | null
+          reviewed_by?: string | null
+          status?: string
+          updated_at?: string
+          user_id: string
+          venue_id: string
+        }
+        Update: {
+          created_at?: string
+          edition_id?: string
+          featured_at?: string | null
+          id?: string
+          observation?: string
+          reviewed_at?: string | null
+          reviewed_by?: string | null
+          status?: string
+          updated_at?: string
+          user_id?: string
+          venue_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "roam_editorial_edition_contributions_edition_id_fkey"
+            columns: ["edition_id"]
+            isOneToOne: false
+            referencedRelation: "roam_editorial_editions"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "roam_editorial_edition_contributions_venue_id_fkey"
+            columns: ["venue_id"]
+            isOneToOne: false
+            referencedRelation: "venue_rsvps_view"
+            referencedColumns: ["venue_id"]
+          },
+          {
+            foreignKeyName: "roam_editorial_edition_contributions_venue_id_fkey"
+            columns: ["venue_id"]
+            isOneToOne: false
+            referencedRelation: "venues"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      roam_editorial_edition_inspirations: {
+        Row: {
+          contribution_id: string | null
+          created_at: string
+          edition_id: string
+          event_day: string
+          id: string
+          user_id: string
+          venue_id: string
+        }
+        Insert: {
+          contribution_id?: string | null
+          created_at?: string
+          edition_id: string
+          event_day?: string
+          id?: string
+          user_id: string
+          venue_id: string
+        }
+        Update: {
+          contribution_id?: string | null
+          created_at?: string
+          edition_id?: string
+          event_day?: string
+          id?: string
+          user_id?: string
+          venue_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "roam_editorial_edition_inspirations_contribution_id_fkey"
+            columns: ["contribution_id"]
+            isOneToOne: false
+            referencedRelation: "roam_editorial_edition_contributions"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "roam_editorial_edition_inspirations_edition_id_fkey"
+            columns: ["edition_id"]
+            isOneToOne: false
+            referencedRelation: "roam_editorial_editions"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "roam_editorial_edition_inspirations_venue_id_fkey"
+            columns: ["venue_id"]
+            isOneToOne: false
+            referencedRelation: "venue_rsvps_view"
+            referencedColumns: ["venue_id"]
+          },
+          {
+            foreignKeyName: "roam_editorial_edition_inspirations_venue_id_fkey"
+            columns: ["venue_id"]
+            isOneToOne: false
+            referencedRelation: "venues"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       roam_editorial_edition_items: {
         Row: {
           badge: string | null
@@ -8262,6 +8484,41 @@ export type Database = {
             columns: ["venue_id"]
             isOneToOne: false
             referencedRelation: "venues"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      roam_editorial_edition_soundtracks: {
+        Row: {
+          created_at: string
+          description: string | null
+          edition_id: string
+          is_enabled: boolean
+          spotify_playlist_id: string
+          title: string
+        }
+        Insert: {
+          created_at?: string
+          description?: string | null
+          edition_id: string
+          is_enabled?: boolean
+          spotify_playlist_id: string
+          title?: string
+        }
+        Update: {
+          created_at?: string
+          description?: string | null
+          edition_id?: string
+          is_enabled?: boolean
+          spotify_playlist_id?: string
+          title?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "roam_editorial_edition_soundtracks_edition_id_fkey"
+            columns: ["edition_id"]
+            isOneToOne: true
+            referencedRelation: "roam_editorial_editions"
             referencedColumns: ["id"]
           },
         ]
