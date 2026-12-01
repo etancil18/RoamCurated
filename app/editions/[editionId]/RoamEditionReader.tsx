@@ -251,6 +251,17 @@ function CoverSlide({
         background: palette.coverBackground,
       }}
     >
+      {/* Custom cover photograph — existing gradient remains as fallback. */}
+      {edition.cover_image_url && (
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 bg-cover bg-center bg-no-repeat"
+          style={{
+            backgroundImage: `url("${edition.cover_image_url}")`,
+          }}
+        />
+      )}
+
       <div className="absolute right-5 top-6 z-10 text-[10px] font-bold uppercase tracking-[0.22em] text-white/65">
         Editions
       </div>

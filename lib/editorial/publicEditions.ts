@@ -4,6 +4,11 @@ import 'server-only'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { supabaseAdmin } from '@/lib/supabase/admin'
 
+import {
+  buildPublicEditionCoverImageUrl,
+  getEditionCoverStoragePath,
+} from '@/lib/editorial/editionCoverMedia'
+
 // =====================================================
 // INSPIRED OUTINGS — EDITION REFERRAL
 //
@@ -144,6 +149,11 @@ export type PublicEdition = {
   featured_creator_id: string | null
   credit_mode: string
   design_settings: Record<string, unknown> | null
+
+  // Optional custom photographic cover background.
+  // NULL retains the existing editorial color preset.
+  cover_image_url: string | null
+
   published_at: string
   creator: PublicEditionCreator | null
 }
@@ -172,7 +182,10 @@ export type PublicEditionDetail = PublicEdition & {
   context_slides: PublicEditionContextSlide[]
 }
 
-type EditionRow = Omit<PublicEdition, 'creator'>
+type EditionRow = Omit<
+  PublicEdition,
+  'creator' | 'cover_image_url'
+>
 
 type ItemRow = {
   id: string
@@ -350,12 +363,52 @@ function withCreators(
   editions: EditionRow[],
   creators: Map<string, PublicEditionCreator>,
 ): PublicEdition[] {
-  return editions.map((edition) => ({
-    ...edition,
-    creator: edition.featured_creator_id
-      ? creators.get(edition.featured_creator_id) ?? null
-      : null,
-  }))
+  return editions.map((edition) => {
+    // =====================================================
+    // PUBLIC EDITIONS — CUSTOM COVER PHOTOGRAPHY
+    //
+    // Resolve only the canonical editorial cover reference.
+    // Fieldwork artwork remains independently configured.
+    //
+    // Return a visibility-controlled, same-origin image URL
+    // rather than a private Storage URL or signed URL.
+    //
+    // Remove the private Storage reference from the public
+    // design settings without mutating the original row.
+    //
+    // Preserve all existing palette and sticker properties.
+    // =====================================================
+
+    const coverStoragePath = getEditionCoverStoragePath(
+      edition.id,
+      edition.design_settings,
+    )
+
+    const coverImageUrl = buildPublicEditionCoverImageUrl(
+      coverStoragePath,
+      {
+        editionId: edition.id,
+        scope: 'editorial',
+      },
+    )
+
+    const publicDesignSettings = edition.design_settings
+      ? { ...edition.design_settings }
+      : null
+
+    if (publicDesignSettings) {
+      delete publicDesignSettings.cover_image_storage_path
+    }
+
+    return {
+      ...edition,
+      design_settings: publicDesignSettings,
+      cover_image_url: coverImageUrl,
+      creator: edition.featured_creator_id
+        ? creators.get(edition.featured_creator_id) ?? null
+        : null,
+    }
+  })
 }
 
 /**
@@ -754,7 +807,6 @@ async function loadPublicContextSlides(
 
 /**
  * Public library listing.
- *
  * Only explicitly published, approved editions
  * or previously approved archived editions appear.
  *

@@ -6,6 +6,8 @@ import RoamEditionPlacesPanel from './RoamEditionPlacesPanel'
 import RoamEditionCreatorSourcePanel from './RoamEditionCreatorSourcePanel'
 import RoamEditionAttributionPanel from './RoamEditionAttributionPanel'
 import RoamEditionSlidePreview from './RoamEditionSlidePreview'
+import RoamEditionFieldworkAdmin from './RoamEditionFieldworkAdmin'
+import RoamEditionCoverAdmin from './RoamEditionCoverAdmin'
 import {
   SUPPORTED_CITIES,
   normalizeCityKey,
@@ -308,6 +310,13 @@ export default function RoamEditionsAdmin() {
   // =====================================================
 
   const [placesRefreshVersion, setPlacesRefreshVersion] =
+    useState(0)
+
+  // =====================================================
+  // EDITION COVER — INDEPENDENT PREVIEW REFRESH
+  // =====================================================
+
+  const [coverRefreshVersion, setCoverRefreshVersion] =
     useState(0)
 
   const selectedEdition =
@@ -1396,6 +1405,34 @@ export default function RoamEditionsAdmin() {
       )}
 
       {/* =====================================================
+          ROAM EDITIONS — FIELDWORK ADMINISTRATION
+
+          Independent pre-publication announcement and
+          recommendation configuration.
+
+          Refresh Fieldwork eligibility after editorial status
+          or publication changes without modifying either
+          existing workflow.
+
+          All Fieldwork state, validation, authorization, and
+          mutations remain within the dedicated component
+          and its protected administrative endpoint.
+      ====================================================== */}
+
+      {selectedEdition && (
+        <RoamEditionFieldworkAdmin
+          key={selectedEdition.id}
+          editionId={selectedEdition.id}
+          refreshKey={[
+            selectedEdition.status,
+            publication?.id === selectedEdition.id
+              ? publication.updated_at
+              : '',
+          ].join(':')}
+        />
+      )}
+
+      {/* =====================================================
           ROAM EDITIONS — PLACES CURATION
       ====================================================== */}
 
@@ -1566,13 +1603,41 @@ export default function RoamEditionsAdmin() {
       )}
 
       {/* =====================================================
+          ROAM EDITIONS — CUSTOM COVER PHOTOGRAPHY
+
+          Optional photographic cover background.
+
+          Existing palette selection, Roam branding,
+          sticker configuration and closing slide design
+          remain unchanged.
+
+          Cover mutations refresh only the editorial
+          slide preview.
+
+          Authorization and editing eligibility remain
+          enforced by the protected cover endpoint.
+      ====================================================== */}
+
+      {selectedEdition && (
+        <RoamEditionCoverAdmin
+          key={`${selectedEdition.id}:editorial`}
+          editionId={selectedEdition.id}
+          scope="editorial"
+          refreshKey={selectedEdition.status}
+          onCoverChanged={() => {
+            setCoverRefreshVersion((version) => version + 1)
+          }}
+        />
+      )}
+
+      {/* =====================================================
           ROAM EDITIONS — SOCIAL SLIDE PREVIEW
       ====================================================== */}
 
       {selectedEdition && (
         <div className="rounded-2xl border border-slate-700/60 bg-[#0a1628] p-4 sm:p-5">
           <RoamEditionSlidePreview
-            key={`${selectedEdition.id}:${placesRefreshVersion}`}
+            key={`${selectedEdition.id}:${placesRefreshVersion}:${coverRefreshVersion}`}
             editionId={selectedEdition.id}
           />
         </div>

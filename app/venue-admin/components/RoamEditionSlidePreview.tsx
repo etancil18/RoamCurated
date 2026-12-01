@@ -11,6 +11,12 @@ import {
   getCityLabel,
 } from '@/lib/cities/normalizeCity'
 
+import {
+  buildAdminEditionCoverImageUrl,
+  getEditionCoverStoragePath,
+  EDITION_COVER_MEDIA_LIMITS,
+} from '@/lib/editorial/editionCoverMedia'
+
 type EditorialEdition = {
   id: string
   title: string
@@ -276,6 +282,32 @@ function getEditionPalette(
 }
 
 // =====================================================
+// COVER PHOTOGRAPHY — ADMINISTRATIVE IMAGE RESOLUTION
+//
+// Resolve the saved canonical editorial photograph using
+// the protected administrative image endpoint.
+//
+// Draft Editions can be previewed without publishing them.
+// Fieldwork photographs remain independently configured.
+// =====================================================
+
+function getEditorialCoverImageUrl(
+  edition: EditorialEdition | null,
+): string | null {
+  if (!edition) return null
+
+  const storagePath = getEditionCoverStoragePath(
+    edition.id,
+    edition.design_settings ?? null,
+  )
+
+  return buildAdminEditionCoverImageUrl(storagePath, {
+    editionId: edition.id,
+    scope: 'editorial',
+  })
+}
+
+// =====================================================
 // PNG EXPORT — VERIFIED SERVER MANIFEST
 // =====================================================
 
@@ -453,6 +485,132 @@ async function waitForSlideImages(
       await image.decode()
     }),
   )
+}
+
+// =====================================================
+// PNG EXPORT — EMBED COVER PHOTOGRAPH FOR CAPTURE
+//
+// Resolve the photograph from the permission-verified
+// export manifest, not potentially stale preview state.
+//
+// Fetch through the authenticated administrative endpoint.
+// Embed the verified photograph as an inline data URL so
+// html-to-image does not need to retrieve private media.
+//
+// Only the cover photograph's temporary DOM style changes.
+// The original preview style is restored after capture.
+//
+// A configured photograph that cannot be retrieved or
+// decoded stops the export rather than silently producing
+// a gradient-only cover.
+// =====================================================
+
+async function prepareCoverImageForExport(
+  slideElement: HTMLElement,
+  edition: EditorialEdition,
+): Promise<() => void> {
+  const imageUrl = getEditorialCoverImageUrl(edition)
+
+  if (!imageUrl) {
+    return () => {}
+  }
+
+  const backgroundElement = slideElement.querySelector<HTMLElement>(
+    '[data-edition-cover-photo]',
+  )
+
+  if (!backgroundElement) {
+    throw new Error(
+      'Unable to export the cover: the custom photograph element was not found.',
+    )
+  }
+
+  const originalBackgroundImage = backgroundElement.style.backgroundImage
+
+  try {
+    const response = await fetch(imageUrl, {
+      method: 'GET',
+      credentials: 'same-origin',
+      cache: 'no-store',
+    })
+
+    if (!response.ok) {
+      throw new Error(
+        `Cover photograph request failed (${response.status}).`,
+      )
+    }
+
+    const blob = await response.blob()
+
+    if (
+      blob.type !== 'image/webp' ||
+      blob.size === 0 ||
+      blob.size > EDITION_COVER_MEDIA_LIMITS.maximumStoredBytes
+    ) {
+      throw new Error(
+        'The cover photograph did not return valid image data.',
+      )
+    }
+
+    const dataUrl = await new Promise<string>((resolve, reject) => {
+      const reader = new FileReader()
+
+      reader.onload = () => {
+        if (
+          typeof reader.result !== 'string' ||
+          !reader.result.startsWith('data:image/webp;base64,')
+        ) {
+          reject(new Error('The cover photograph could not be embedded.'))
+          return
+        }
+
+        resolve(reader.result)
+      }
+
+      reader.onerror = () => {
+        reject(
+          reader.error ??
+            new Error('The cover photograph could not be read.'),
+        )
+      }
+
+      reader.onabort = () => {
+        reject(new Error('Reading the cover photograph was interrupted.'))
+      }
+
+      reader.readAsDataURL(blob)
+    })
+
+    const image = new window.Image()
+    image.src = dataUrl
+
+    await image.decode()
+
+    if (
+      image.naturalWidth <= 0 ||
+      image.naturalHeight <= 0 ||
+      image.naturalWidth > EDITION_COVER_MEDIA_LIMITS.maximumWidth ||
+      image.naturalHeight > EDITION_COVER_MEDIA_LIMITS.maximumHeight
+    ) {
+      throw new Error(
+        'The cover photograph has invalid dimensions.',
+      )
+    }
+
+    backgroundElement.style.backgroundImage = `url("${dataUrl}")`
+
+    await waitForSlidePaint()
+
+    return () => {
+      backgroundElement.style.backgroundImage = originalBackgroundImage
+    }
+  } catch (error) {
+    backgroundElement.style.backgroundImage = originalBackgroundImage
+
+    throw new Error(
+      `Unable to export "${edition.title}" with its cover photograph: ${errorMessage(error)}`,
+    )
+  }
 }
 
 // =====================================================
@@ -969,6 +1127,9 @@ export default function RoamEditionSlidePreview({
   const palette =
     EDITORIAL_PALETTE_STYLES[getEditionPalette(edition)]
 
+  // Custom photography affects only the opening cover.
+  const coverImageUrl = getEditorialCoverImageUrl(edition)
+
   const canGoBack = activeIndex > 0
   const canGoForward = activeIndex < slides.length - 1
 
@@ -1202,9 +1363,19 @@ export default function RoamEditionSlidePreview({
             )
           : () => {}
 
+        let restoreCoverImage = () => {}
         let pngDataUrl: string
 
         try {
+          // Embed only the saved editorial cover photograph.
+          // The manifest remains authoritative for export.
+          if (exportSlide.kind === 'cover') {
+            restoreCoverImage = await prepareCoverImageForExport(
+              slideElement,
+              manifest.edition,
+            )
+          }
+
           if (exportSlide.kind === 'context') {
             ensureContextCopyFits(slideElement)
           }
@@ -1219,6 +1390,7 @@ export default function RoamEditionSlidePreview({
           })
         } finally {
           // Restore the original preview image.
+          restoreCoverImage()
           restoreVenueImage()
         }
 
@@ -1413,6 +1585,18 @@ export default function RoamEditionSlidePreview({
                     background: palette.coverBackground,
                   }}
                 >
+                  {/* Custom cover photograph — existing gradient remains as fallback. */}
+                  {coverImageUrl && (
+                    <div
+                      data-edition-cover-photo="true"
+                      aria-hidden="true"
+                      className="pointer-events-none absolute inset-0 bg-cover bg-center bg-no-repeat"
+                      style={{
+                        backgroundImage: `url("${coverImageUrl}")`,
+                      }}
+                    />
+                  )}
+
                   {/* Cover: only the Editions label in the header */}
                   <div
                     className={[
@@ -1546,7 +1730,7 @@ export default function RoamEditionSlidePreview({
 
               {/* ==========================================
                   CONTEXT SLIDE — PRODUCTION MATCH
-              ========================================== */}
+              =========================================== */}
 
               {slide.kind === 'context' && (
                 <ContextSocialSlide

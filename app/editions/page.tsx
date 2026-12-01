@@ -1,6 +1,7 @@
 
 import type { Metadata } from 'next'
 import Link from 'next/link'
+import { Headphones } from 'lucide-react'
 
 import {
   getPublicEditions,
@@ -28,6 +29,23 @@ import ShareEditionLink from '@/components/editorial/ShareEditionLink'
 // =====================================================
 
 import { supabaseAdmin } from '@/lib/supabase/admin'
+
+// =====================================================
+// EDITIONS LIBRARY — FIELDWORK
+//
+// Independent public read model and presentation component
+// for explicitly announced upcoming editorial initiatives.
+//
+// Existing published Edition visibility, ordering, counts,
+// soundtrack discovery, and analytics remain unchanged.
+// =====================================================
+
+import {
+  getPublicEditionFieldworkCollection,
+  type PublicEditionFieldwork,
+} from '@/lib/editorial/publicEditionFieldwork.server'
+
+import EditionFieldworkCollection from '@/components/editorial/EditionFieldworkCollection'
 
 export const metadata: Metadata = {
   title: 'The Roam Library | RoamCurated',
@@ -138,6 +156,17 @@ function EditionCover({
         background: palette.background,
       }}
     >
+      {/* Custom cover photograph — existing gradient remains as fallback. */}
+      {edition.cover_image_url && (
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 bg-cover bg-center bg-no-repeat"
+          style={{
+            backgroundImage: `url("${edition.cover_image_url}")`,
+          }}
+        />
+      )}
+
       <div
         className="absolute right-5 top-5 z-10 text-[10px] font-bold uppercase tracking-[0.22em]"
         style={{ color: palette.accent }}
@@ -222,6 +251,38 @@ export default async function EditionsLibraryPage() {
         error,
       )
     }
+  }
+
+  // =====================================================
+  // EDITIONS LIBRARY — PUBLIC FIELDWORK ANNOUNCEMENTS
+  //
+  // Retrieve explicitly announced, eligible upcoming
+  // editorial initiatives through the dedicated public
+  // Fieldwork read model.
+  //
+  // Fieldwork remains independent of published Editions.
+  //
+  // Do not merge announcements into the existing Edition
+  // collection, issue counts, soundtrack lookup, or
+  // published Edition selection analytics.
+  //
+  // A failed Fieldwork lookup must not prevent visitors
+  // from browsing the existing editorial archive.
+  //
+  // The presentation component renders nothing when no
+  // public Fieldwork announcements are available.
+  // =====================================================
+
+  let fieldworkAnnouncements: PublicEditionFieldwork[] = []
+
+  try {
+    fieldworkAnnouncements =
+      await getPublicEditionFieldworkCollection()
+  } catch (error) {
+    console.error(
+      '[EditionsLibrary] Unable to load Fieldwork announcements:',
+      error,
+    )
   }
 
   return (
@@ -325,6 +386,12 @@ export default async function EditionsLibraryPage() {
             Same data source, ordering, cover styles, links,
             and selection analytics.
 
+            Published issues appear before Fieldwork.
+
+            Mobile uses native horizontal scrolling with
+            scroll snapping. Larger screens retain the
+            existing responsive editorial grid.
+
             Optional soundtrack presence is shown only
             as understated metadata beneath the cover.
             ================================================= */}
@@ -335,8 +402,6 @@ export default async function EditionsLibraryPage() {
         >
           <div className="mb-9 flex flex-wrap items-end justify-between gap-4 border-b border-white/[0.07] pb-5">
             <div>
-              
-
               <h2
                 id="library-heading"
                 className="mt-3 font-serif text-3xl font-normal tracking-[-0.035em] text-[#f5f3ef] sm:text-4xl"
@@ -371,14 +436,24 @@ export default async function EditionsLibraryPage() {
               </p>
             </div>
           ) : (
-            <div className="grid grid-cols-1 gap-x-7 gap-y-12 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+            <div
+              className="
+                -mx-5 flex snap-x snap-mandatory items-start gap-4
+                overflow-x-auto overscroll-x-contain scroll-px-5
+                px-5 pb-4 pt-2
+                [scrollbar-width:none] [&::-webkit-scrollbar]:hidden
+                sm:mx-0 sm:grid sm:snap-none sm:grid-cols-2
+                sm:gap-x-7 sm:gap-y-12 sm:overflow-visible
+                sm:p-0 lg:grid-cols-3 xl:grid-cols-4
+              "
+            >
               {editions.map((edition, index) => (
                 <Link
                   key={edition.id}
                   href={`/editions/${encodeURIComponent(
                     edition.id,
                   )}`}
-                  className="group block min-w-0 focus-visible:rounded-xl focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#d2ab86]"
+                  className="group block w-[72%] min-w-0 shrink-0 snap-start focus-visible:rounded-xl focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#d2ab86] sm:w-auto"
                   aria-label={`Read ${edition.title}`}
 
                   // =====================================
@@ -423,32 +498,11 @@ export default async function EditionsLibraryPage() {
 
                   {soundtrackEditionIds.has(edition.id) && (
                     <div className="mt-3 flex items-center gap-2">
-                      <svg
+                      <Headphones
                         aria-hidden="true"
-                        viewBox="0 0 24 24"
-                        fill="none"
-                        stroke="currentColor"
-                        strokeWidth="1.7"
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                        className="h-3.5 w-3.5 text-[#d2ab86]"
-                      >
-                        <path d="M3 14v-3a9 9 0 0 1 18 0v3" />
-                        <rect
-                          x="2.5"
-                          y="13"
-                          width="4"
-                          height="7"
-                          rx="2"
-                        />
-                        <rect
-                          x="17.5"
-                          y="13"
-                          width="4"
-                          height="7"
-                          rx="2"
-                        />
-                      </svg>
+                        strokeWidth={1.7}
+                        className="h-3.5 w-3.5 shrink-0 text-[#d2ab86]"
+                      />
 
                       <span className="text-[10px] font-medium uppercase tracking-[0.13em] text-[#d2ab86]/85">
                         With soundtrack
@@ -460,6 +514,30 @@ export default async function EditionsLibraryPage() {
             </div>
           )}
         </section>
+
+        {/* =================================================
+            EDITORIAL LIBRARY — FIELDWORK
+
+            Explicitly announced upcoming editorial
+            initiatives, positioned after published issues.
+
+            Independent of the existing published archive.
+
+            The dedicated component renders nothing when
+            no eligible public announcements exist.
+
+            Fieldwork uses matching portrait covers,
+            mobile carousel behavior, and desktop grid
+            dimensions through its dedicated component.
+
+            No changes to existing published Edition cards,
+            issue counts, soundtrack indicators, sharing,
+            or selection analytics.
+            ================================================= */}
+
+        <EditionFieldworkCollection
+          announcements={fieldworkAnnouncements}
+        />
 
         <footer className="mt-24 border-t border-white/[0.09] pt-6">
           <div className="flex flex-wrap items-center justify-between gap-3">

@@ -8207,7 +8207,7 @@ export type Database = {
           edition_id: string
           heading?: string
           is_enabled?: boolean
-          question: string
+          question?: string
           submissions_open?: boolean
           updated_at?: string
         }
@@ -8291,6 +8291,65 @@ export type Database = {
           },
         ]
       }
+      roam_editorial_edition_contribution_photo_cleanup: {
+        Row: {
+          attempt_count: number
+          contribution_id: string
+          created_at: string
+          edition_id: string
+          last_attempt_at: string | null
+          photo_storage_path: string
+          user_id: string
+        }
+        Insert: {
+          attempt_count?: number
+          contribution_id: string
+          created_at?: string
+          edition_id: string
+          last_attempt_at?: string | null
+          photo_storage_path: string
+          user_id: string
+        }
+        Update: {
+          attempt_count?: number
+          contribution_id?: string
+          created_at?: string
+          edition_id?: string
+          last_attempt_at?: string | null
+          photo_storage_path?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
+      roam_editorial_edition_contribution_submission_events: {
+        Row: {
+          contribution_id: string
+          created_at: string
+          edition_id: string
+          user_id: string
+        }
+        Insert: {
+          contribution_id: string
+          created_at: string
+          edition_id: string
+          user_id: string
+        }
+        Update: {
+          contribution_id?: string
+          created_at?: string
+          edition_id?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "roam_editorial_edition_contribution_submission__edition_id_fkey"
+            columns: ["edition_id"]
+            isOneToOne: false
+            referencedRelation: "roam_editorial_editions"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       roam_editorial_edition_contributions: {
         Row: {
           created_at: string
@@ -8298,6 +8357,7 @@ export type Database = {
           featured_at: string | null
           id: string
           observation: string
+          photo_storage_path: string | null
           reviewed_at: string | null
           reviewed_by: string | null
           status: string
@@ -8311,6 +8371,7 @@ export type Database = {
           featured_at?: string | null
           id?: string
           observation: string
+          photo_storage_path?: string | null
           reviewed_at?: string | null
           reviewed_by?: string | null
           status?: string
@@ -8324,6 +8385,7 @@ export type Database = {
           featured_at?: string | null
           id?: string
           observation?: string
+          photo_storage_path?: string | null
           reviewed_at?: string | null
           reviewed_by?: string | null
           status?: string
@@ -8348,6 +8410,155 @@ export type Database = {
           },
           {
             foreignKeyName: "roam_editorial_edition_contributions_venue_id_fkey"
+            columns: ["venue_id"]
+            isOneToOne: false
+            referencedRelation: "venues"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      roam_editorial_edition_fieldwork: {
+        Row: {
+          announced_at: string | null
+          city: string
+          created_at: string
+          created_by: string | null
+          description: string
+          edition_id: string
+          is_announced: boolean
+          question: string
+          submissions_open: boolean
+          subtitle: string | null
+          title: string
+          updated_at: string
+          updated_by: string | null
+          venue_city_key: string
+        }
+        Insert: {
+          announced_at?: string | null
+          city: string
+          created_at?: string
+          created_by?: string | null
+          description: string
+          edition_id: string
+          is_announced?: boolean
+          question: string
+          submissions_open?: boolean
+          subtitle?: string | null
+          title: string
+          updated_at?: string
+          updated_by?: string | null
+          venue_city_key: string
+        }
+        Update: {
+          announced_at?: string | null
+          city?: string
+          created_at?: string
+          created_by?: string | null
+          description?: string
+          edition_id?: string
+          is_announced?: boolean
+          question?: string
+          submissions_open?: boolean
+          subtitle?: string | null
+          title?: string
+          updated_at?: string
+          updated_by?: string | null
+          venue_city_key?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "roam_editorial_edition_fieldwork_edition_id_fkey"
+            columns: ["edition_id"]
+            isOneToOne: true
+            referencedRelation: "roam_editorial_editions"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      roam_editorial_edition_fieldwork_submission_events: {
+        Row: {
+          created_at: string
+          edition_id: string
+          submission_id: string
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          edition_id: string
+          submission_id: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          edition_id?: string
+          submission_id?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "roam_editorial_edition_fieldwork_submission_eve_edition_id_fkey"
+            columns: ["edition_id"]
+            isOneToOne: false
+            referencedRelation: "roam_editorial_editions"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      roam_editorial_edition_fieldwork_submissions: {
+        Row: {
+          created_at: string
+          edition_id: string
+          id: string
+          observation: string
+          reviewed_at: string | null
+          reviewed_by: string | null
+          status: string
+          updated_at: string
+          user_id: string
+          venue_id: string
+        }
+        Insert: {
+          created_at?: string
+          edition_id: string
+          id?: string
+          observation: string
+          reviewed_at?: string | null
+          reviewed_by?: string | null
+          status?: string
+          updated_at?: string
+          user_id: string
+          venue_id: string
+        }
+        Update: {
+          created_at?: string
+          edition_id?: string
+          id?: string
+          observation?: string
+          reviewed_at?: string | null
+          reviewed_by?: string | null
+          status?: string
+          updated_at?: string
+          user_id?: string
+          venue_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "roam_editorial_edition_fieldwork_submissions_edition_id_fkey"
+            columns: ["edition_id"]
+            isOneToOne: false
+            referencedRelation: "roam_editorial_edition_fieldwork"
+            referencedColumns: ["edition_id"]
+          },
+          {
+            foreignKeyName: "roam_editorial_edition_fieldwork_submissions_venue_id_fkey"
+            columns: ["venue_id"]
+            isOneToOne: false
+            referencedRelation: "venue_rsvps_view"
+            referencedColumns: ["venue_id"]
+          },
+          {
+            foreignKeyName: "roam_editorial_edition_fieldwork_submissions_venue_id_fkey"
             columns: ["venue_id"]
             isOneToOne: false
             referencedRelation: "venues"
@@ -17243,6 +17454,15 @@ export type Database = {
           resolution_status: string
         }[]
       }
+      review_edition_fieldwork_recommendation: {
+        Args: {
+          p_admin_user_id: string
+          p_edition_id: string
+          p_status: string
+          p_submission_id: string
+        }
+        Returns: string
+      }
       roam_city_timezone: { Args: { city_value: string }; Returns: string }
       roam_editorial_import_collection: {
         Args: {
@@ -17308,6 +17528,21 @@ export type Database = {
           reused: boolean
           submission_id: string
         }[]
+      }
+      save_edition_fieldwork_configuration: {
+        Args: {
+          p_admin_user_id: string
+          p_city: string
+          p_description: string
+          p_edition_id: string
+          p_is_announced: boolean
+          p_question: string
+          p_submissions_open: boolean
+          p_subtitle: string
+          p_title: string
+          p_venue_city_key: string
+        }
+        Returns: string
       }
       save_roam_relay_template: {
         Args: { p_relay_id: string; p_slots: Json }
@@ -18066,6 +18301,15 @@ export type Database = {
           team_id: string
           team_status: string
         }[]
+      }
+      submit_edition_fieldwork_recommendation: {
+        Args: {
+          p_edition_id: string
+          p_observation: string
+          p_user_id: string
+          p_venue_id: string
+        }
+        Returns: string
       }
       swap_active_flow_stop_for_community_event: {
         Args: {
