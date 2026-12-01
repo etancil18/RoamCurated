@@ -1,5 +1,4 @@
-
- // app/venue-profile/[venueId]/page.tsx
+// app/venue-profile/[venueId]/page.tsx
 
 import { notFound } from 'next/navigation'
 import { supabaseServerApi } from '@/lib/supabase/server-api'
@@ -13,9 +12,7 @@ import {
 // INSPIRED OUTINGS — VERIFIED EDITION REFERRAL
 // ============================================================
 
-import {
-  verifyEditionReferral,
-} from '@/lib/editorial/editionReferral.server'
+import { verifyEditionReferral } from '@/lib/editorial/editionReferral.server'
 
 import HeroBanner from '@/components/venue-profile/HeroBanner'
 import SocialLinks from '@/components/venue-profile/SocialLinks'
@@ -62,9 +59,7 @@ function toNumberOrNull(value: unknown) {
   if (typeof value === 'string') {
     const parsed = parseFloat(value)
 
-    return Number.isFinite(parsed)
-      ? parsed
-      : null
+    return Number.isFinite(parsed) ? parsed : null
   }
 
   return null
@@ -99,10 +94,9 @@ export default async function VenueProfilePage({
       ? query.edition_ref
       : null
 
-  const verifiedEditionReferral =
-    rawEditionReferral
-      ? verifyEditionReferral(rawEditionReferral)
-      : null
+  const verifiedEditionReferral = rawEditionReferral
+    ? verifyEditionReferral(rawEditionReferral)
+    : null
 
   const editionReferral =
     verifiedEditionReferral?.venueId === venueId
@@ -115,10 +109,7 @@ export default async function VenueProfilePage({
     data: { user },
   } = await supabase.auth.getUser()
 
-  const {
-    data: venue,
-    error: venueError,
-  } = await supabase
+  const { data: venue, error: venueError } = await supabase
     .from('venues')
     .select(`
       id,
@@ -136,101 +127,53 @@ export default async function VenueProfilePage({
     .eq('id', venueId)
     .single()
 
-  if (
-    venueError ||
-    !venue ||
-    !venue.name
-  ) {
+  if (venueError || !venue || !venue.name) {
     notFound()
   }
 
   const normalizedVenue: VenueProfileData = {
     id: venue.id,
-    name:
-      venue.name ??
-      'Unnamed Venue',
-    description:
-      venue.description ??
-      null,
-    city:
-      venue.city ??
-      null,
-    cover:
-      venue.cover ??
-      null,
-    address:
-      venue.address ??
-      null,
-    contact:
-      Array.isArray(
-        venue.contact
-      )
-        ? venue.contact
-        : null,
+    name: venue.name ?? 'Unnamed Venue',
+    description: venue.description ?? null,
+    city: venue.city ?? null,
+    cover: venue.cover ?? null,
+    address: venue.address ?? null,
+    contact: Array.isArray(venue.contact) ? venue.contact : null,
     tags:
-      typeof venue.tags ===
-      'string'
-        ? (
-            venue.tags as string
-          )
-            .split(',')
-            .map((tag) =>
-              tag.trim()
-            )
+      typeof venue.tags === 'string'
+        ? (venue.tags as string).split(',').map((tag) => tag.trim())
         : [],
     hours:
       venue.hours &&
-      typeof venue.hours ===
-        'object' &&
-      !Array.isArray(
-        venue.hours
-      )
+      typeof venue.hours === 'object' &&
+      !Array.isArray(venue.hours)
         ? (venue.hours as Record<
             string,
-            {
-              open: string
-              close: string
-            } | null
+            { open: string; close: string } | null
           >)
         : undefined,
   }
 
-  const venueLat =
-    toNumberOrNull(
-      venue.lat
-    )
-
-  const venueLon =
-    toNumberOrNull(
-      venue.lon
-    )
+  const venueLat = toNumberOrNull(venue.lat)
+  const venueLon = toNumberOrNull(venue.lon)
 
   const venueAddress =
-    typeof normalizedVenue.address ===
-      'string' &&
-    normalizedVenue.address.trim().length >
-      0
+    typeof normalizedVenue.address === 'string' &&
+    normalizedVenue.address.trim().length > 0
       ? normalizedVenue.address.trim()
       : null
 
   const venueMapsQuery =
     venueAddress ??
     (
-      [
-        normalizedVenue.name,
-        normalizedVenue.city,
-      ]
+      [normalizedVenue.name, normalizedVenue.city]
         .filter(
-          (
-            value
-          ): value is string =>
-            typeof value === 'string' &&
-            value.trim().length > 0
+          (value): value is string =>
+            typeof value === 'string' && value.trim().length > 0,
         )
         .join(', ') ||
       (
-        venueLat !== null &&
-        venueLon !== null
+        venueLat !== null && venueLon !== null
           ? `${venueLat},${venueLon}`
           : normalizedVenue.name
       )
@@ -238,309 +181,148 @@ export default async function VenueProfilePage({
 
   const venueMapsHref =
     `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(
-      venueMapsQuery
+      venueMapsQuery,
     )}`
 
-  const nowIso =
-    new Date().toISOString()
+  const nowIso = new Date().toISOString()
 
-  const { data: partnership } =
-    await supabase
-      .from(
-        'venue_partnerships'
-      )
-      .select(
-        'badge_label, offer_title, offer_description, terms, partner_since'
-      )
-      .eq(
-        'venue_id',
-        venueId
-      )
-      .eq(
-        'status',
-        'active'
-      )
-      .or(
-        `starts_at.is.null,starts_at.lte.${nowIso}`
-      )
-      .or(
-        `ends_at.is.null,ends_at.gte.${nowIso}`
-      )
-      .maybeSingle()
-
-  const {
-    data: liveStatusRaw,
-  } = await supabase
-    .from(
-      'venue_live_status'
-    )
+  const { data: partnership } = await supabase
+    .from('venue_partnerships')
     .select(
-      'is_open_for_dropins, status_tags'
+      'badge_label, offer_title, offer_description, terms, partner_since',
     )
-    .eq(
-      'venue_id',
-      venueId
-    )
+    .eq('venue_id', venueId)
+    .eq('status', 'active')
+    .or(`starts_at.is.null,starts_at.lte.${nowIso}`)
+    .or(`ends_at.is.null,ends_at.gte.${nowIso}`)
+    .maybeSingle()
+
+  const { data: liveStatusRaw } = await supabase
+    .from('venue_live_status')
+    .select('is_open_for_dropins, status_tags')
+    .eq('venue_id', venueId)
     .single()
 
-  const liveStatus:
-    | VenueLiveStatus
-    | undefined =
-    liveStatusRaw
-      ? {
-          is_open_for_dropins:
-            Boolean(
-              liveStatusRaw.is_open_for_dropins
-            ),
-          status_tags:
-            liveStatusRaw.status_tags ??
-            [],
-        }
-      : undefined
+  const liveStatus: VenueLiveStatus | undefined = liveStatusRaw
+    ? {
+        is_open_for_dropins: Boolean(liveStatusRaw.is_open_for_dropins),
+        status_tags: liveStatusRaw.status_tags ?? [],
+      }
+    : undefined
 
-  const {
-    data: venueBookings,
-  } = await supabase
-    .from(
-      'venue_bookings'
-    )
-    .select(
-      'provider, url'
-    )
-    .eq(
-      'venue_id',
-      venueId
-    )
+  const { data: venueBookings } = await supabase
+    .from('venue_bookings')
+    .select('provider, url')
+    .eq('venue_id', venueId)
 
-  const bookingOptions =
-    (
-      venueBookings ?? []
-    ).filter(
-      (
-        row
-      ): row is {
-        provider: string
-        url: string
-      } =>
-        typeof row?.provider ===
-          'string' &&
-        typeof row?.url ===
-          'string'
-    )
+  const bookingOptions = (venueBookings ?? []).filter(
+    (row): row is { provider: string; url: string } =>
+      typeof row?.provider === 'string' &&
+      typeof row?.url === 'string',
+  )
 
-  const communitySignalsAsOf =
-    new Date(
-      nowIso
-    )
+  const communitySignalsAsOf = new Date(nowIso)
 
-  const [
-    communityHappenings,
-    communityPlaceSignals,
-  ] = await Promise.all([
+  const [communityHappenings, communityPlaceSignals] = await Promise.all([
     loadCurrentCommunityHappeningsForVenue({
       venueId,
-      asOf:
-        communitySignalsAsOf,
-      viewerUserId:
-        user?.id ??
-        null,
-    }).catch(
-      error => {
-        console.error(
-          '[venue-profile] Failed to load current Community Signal happenings:',
-          {
-            venueId,
-            error,
-          }
-        )
+      asOf: communitySignalsAsOf,
+      viewerUserId: user?.id ?? null,
+    }).catch((error) => {
+      console.error(
+        '[venue-profile] Failed to load current Community Signal happenings:',
+        {
+          venueId,
+          error,
+        },
+      )
 
-        return []
-      }
-    ),
+      return []
+    }),
 
     loadCurrentCommunityPlaceIntelligenceForVenue({
       venueId,
-      asOf:
-        communitySignalsAsOf,
-    }).catch(
-      error => {
-        console.error(
-          '[venue-profile] Failed to load current Community Signal place intelligence:',
-          {
-            venueId,
-            error,
-          }
-        )
+      asOf: communitySignalsAsOf,
+    }).catch((error) => {
+      console.error(
+        '[venue-profile] Failed to load current Community Signal place intelligence:',
+        {
+          venueId,
+          error,
+        },
+      )
 
-        return []
-      }
-    ),
+      return []
+    }),
   ])
 
-  const { data: events } =
-    await supabase
-      .from('events')
-      .select(
-        'id, title, description, starts_at, ends_at, tags, ticket_link, source_type'
-      )
-      .eq(
-        'venue_id',
-        venueId
-      )
-      .order(
-        'starts_at',
-        {
-          ascending: true,
-        }
-      )
-
-  const {
-    data: recurringEvents,
-  } = await supabase
-    .from(
-      'recurring_events'
-    )
+  const { data: events } = await supabase
+    .from('events')
     .select(
-      'id, title, start_time, end_time, recurrence_rule, starts_on, ends_on'
+      'id, title, description, starts_at, ends_at, tags, ticket_link, source_type',
     )
-    .eq(
-      'venue_id',
-      venueId
+    .eq('venue_id', venueId)
+    .order('starts_at', { ascending: true })
+
+  const { data: recurringEvents } = await supabase
+    .from('recurring_events')
+    .select(
+      'id, title, start_time, end_time, recurrence_rule, starts_on, ends_on',
     )
+    .eq('venue_id', venueId)
 
-  const ordinaryEvents =
-    (
-      events ?? []
-    ).filter(
-      (event) =>
-        !isCommunityEventSignal(
-          event
-        )
-    )
+  const ordinaryEvents = (events ?? []).filter(
+    (event) => !isCommunityEventSignal(event),
+  )
 
-  const standardEventIds =
-    ordinaryEvents.map(
-      (event) =>
-        event.id
-    )
+  const standardEventIds = ordinaryEvents.map((event) => event.id)
 
-  let interestedEventIds:
-    string[] = []
+  let interestedEventIds: string[] = []
 
-  if (
-    user &&
-    standardEventIds.length >
-      0
-  ) {
-    const {
-      data: interestRows,
-    } = await supabase
-      .from(
-        'event_interests'
-      )
-      .select(
-        'event_id'
-      )
-      .eq(
-        'user_id',
-        user.id
-      )
-      .in(
-        'event_id',
-        standardEventIds
-      )
+  if (user && standardEventIds.length > 0) {
+    const { data: interestRows } = await supabase
+      .from('event_interests')
+      .select('event_id')
+      .eq('user_id', user.id)
+      .in('event_id', standardEventIds)
 
-    interestedEventIds =
-      (
-        interestRows ?? []
-      )
-        .map(
-          (row) =>
-            row.event_id
-        )
-        .filter(
-          (
-            value
-          ): value is string =>
-            typeof value ===
-            'string'
-        )
+    interestedEventIds = (interestRows ?? [])
+      .map((row) => row.event_id)
+      .filter((value): value is string => typeof value === 'string')
   }
 
-  const upcomingEvents:
-    VenueEvent[] = [
+  const upcomingEvents: VenueEvent[] = [
     ...ordinaryEvents
-      .filter(
-        (event) =>
-          event.title
-      )
-      .map(
-        (event) => ({
-          id: event.id,
-          title:
-            event.title ??
-            'Untitled Event',
-          description:
-            event.description ??
-            undefined,
-          starts_at:
-            event.starts_at ??
-            undefined,
-          ends_at:
-            event.ends_at ??
-            undefined,
-          tags:
-            event.tags ??
-            [],
-          ticket_link:
-            event.ticket_link ??
-            undefined,
-        })
-      ),
+      .filter((event) => event.title)
+      .map((event) => ({
+        id: event.id,
+        title: event.title ?? 'Untitled Event',
+        description: event.description ?? undefined,
+        starts_at: event.starts_at ?? undefined,
+        ends_at: event.ends_at ?? undefined,
+        tags: event.tags ?? [],
+        ticket_link: event.ticket_link ?? undefined,
+      })),
 
-    ...(
-      recurringEvents ?? []
-    )
-      .filter(
-        (event) =>
-          event.title
-      )
+    ...(recurringEvents ?? [])
+      .filter((event) => event.title)
       .map((recurringEvent) => {
-        let startsAt:
-          | string
-          | undefined =
-          undefined
+        let startsAt: string | undefined = undefined
 
-        if (
-          recurringEvent.starts_on &&
-          recurringEvent.start_time
-        ) {
-          startsAt =
-            `${recurringEvent.starts_on}T${recurringEvent.start_time}`
+        if (recurringEvent.starts_on && recurringEvent.start_time) {
+          startsAt = `${recurringEvent.starts_on}T${recurringEvent.start_time}`
         }
 
         return {
-          id:
-            recurringEvent.id,
-          title:
-            recurringEvent.title ??
-            'Recurring Event',
-          starts_at:
-            startsAt,
-          ends_at:
-            undefined,
-          start_time:
-            recurringEvent.start_time,
-          end_time:
-            recurringEvent.end_time ??
-            undefined,
-          recurrence_rule:
-            recurringEvent.recurrence_rule,
-          starts_on:
-            recurringEvent.starts_on,
-          ends_on:
-            recurringEvent.ends_on ??
-            undefined,
+          id: recurringEvent.id,
+          title: recurringEvent.title ?? 'Recurring Event',
+          starts_at: startsAt,
+          ends_at: undefined,
+          start_time: recurringEvent.start_time,
+          end_time: recurringEvent.end_time ?? undefined,
+          recurrence_rule: recurringEvent.recurrence_rule,
+          starts_on: recurringEvent.starts_on,
+          ends_on: recurringEvent.ends_on ?? undefined,
           isRecurring: true,
         }
       }),
@@ -556,31 +338,37 @@ export default async function VenueProfilePage({
         <div className="absolute bottom-[-20%] left-[25%] h-96 w-96 rounded-full bg-emerald-500/10 blur-3xl" />
       </div>
 
-      <div className="sticky top-16 z-[4500] border-b border-white/10 bg-black/95 backdrop-blur-xl">
-        <div className="mx-auto max-w-4xl px-4 py-3 sm:px-6">
+      {/* ==================================================
+          VENUE PROFILE — NAVIGATION AND HERO ALIGNMENT
+
+          Preserve the 64px offset required by the fixed
+          global navbar.
+
+          Keep the Back button in normal document flow,
+          aligned with the existing venue content.
+
+          Remove the secondary sticky navigation layer
+          so it cannot obscure the venue hero.
+
+          Existing return navigation and hero styling
+          remain completely unchanged.
+          ================================================== */}
+
+      <div className="relative z-10 mx-auto max-w-4xl px-4 pt-4 sm:px-6">
+        <div className="mb-4">
           <BackToRouteButton />
         </div>
-      </div>
 
-      <div className="relative z-10 mx-auto max-w-4xl px-4 pt-10 sm:px-6 md:pt-16">
         <div className="space-y-7">
           <section className="rounded-[2.25rem] border border-white/10 bg-gradient-to-b from-white/[0.12] to-white/[0.035] p-2 shadow-2xl shadow-black/40 backdrop-blur-xl sm:p-3">
             <div className="overflow-hidden rounded-[1.75rem]">
-              <HeroBanner
-                venue={
-                  normalizedVenue
-                }
-              />
+              <HeroBanner venue={normalizedVenue} />
             </div>
           </section>
 
           {partnership && (
             <section className="rounded-[1.75rem] border border-indigo-400/25 bg-indigo-500/10 p-5 shadow-2xl backdrop-blur-xl">
-              <VenuePartnerBadge
-                partnership={
-                  partnership
-                }
-              />
+              <VenuePartnerBadge partnership={partnership} />
             </section>
           )}
 
@@ -589,44 +377,26 @@ export default async function VenueProfilePage({
               <div className="space-y-4">
                 {normalizedVenue.city && (
                   <p className="text-sm font-bold uppercase tracking-[0.22em] text-cyan-300">
-                    {
-                      normalizedVenue.city
-                    }
+                    {normalizedVenue.city}
                   </p>
                 )}
 
                 {normalizedVenue.description && (
                   <p className="whitespace-pre-line text-base leading-8 text-slate-300">
-                    {
-                      normalizedVenue.description
-                    }
+                    {normalizedVenue.description}
                   </p>
                 )}
 
-                {(
-                  normalizedVenue.tags ??
-                  []
-                ).length > 0 && (
+                {(normalizedVenue.tags ?? []).length > 0 && (
                   <div className="flex flex-wrap gap-2">
-                    {(
-                      normalizedVenue.tags ??
-                      []
-                    )
-                      .slice(0, 8)
-                      .map(
-                        (tag) => (
-                          <span
-                            key={
-                              tag
-                            }
-                            className="rounded-full border border-white/10 bg-black/35 px-3 py-1.5 text-xs font-bold text-slate-400"
-                          >
-                            {
-                              tag
-                            }
-                          </span>
-                        )
-                      )}
+                    {(normalizedVenue.tags ?? []).slice(0, 8).map((tag) => (
+                      <span
+                        key={tag}
+                        className="rounded-full border border-white/10 bg-black/35 px-3 py-1.5 text-xs font-bold text-slate-400"
+                      >
+                        {tag}
+                      </span>
+                    ))}
                   </div>
                 )}
 
@@ -639,9 +409,7 @@ export default async function VenueProfilePage({
                     className="block whitespace-pre-line rounded-2xl border border-white/10 bg-black/30 p-4 text-sm leading-6 text-slate-300 transition hover:border-cyan-400/40 hover:bg-white/[0.07] hover:text-cyan-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
                   >
                     📍{' '}
-                    {
-                      normalizedVenue.address
-                    }
+                    {normalizedVenue.address}
                   </a>
                 )}
               </div>
@@ -659,12 +427,8 @@ export default async function VenueProfilePage({
                   "
                 >
                   <VenueVisitButton
-                    venueId={
-                      venueId
-                    }
-                    venueName={
-                      normalizedVenue.name
-                    }
+                    venueId={venueId}
+                    venueName={normalizedVenue.name}
                   />
                 </div>
 
@@ -689,8 +453,7 @@ export default async function VenueProfilePage({
                   />
                 </div>
 
-                {bookingOptions.length >
-                  0 && (
+                {bookingOptions.length > 0 && (
                   <div
                     className="
                       rounded-2xl
@@ -707,11 +470,7 @@ export default async function VenueProfilePage({
                       [&_p]:text-slate-400
                     "
                   >
-                    <VenueBookingButtons
-                      bookingOptions={
-                        bookingOptions
-                      }
-                    />
+                    <VenueBookingButtons bookingOptions={bookingOptions} />
                   </div>
                 )}
               </div>
@@ -719,47 +478,30 @@ export default async function VenueProfilePage({
           </section>
 
           <section className="rounded-[1.75rem] border border-white/10 bg-white/[0.045] p-5 text-slate-100 shadow-2xl backdrop-blur-xl [&_*]:text-slate-100 [&_a]:text-cyan-300 [&_a:hover]:text-cyan-200 [&_h2]:text-white [&_h3]:text-white [&_p]:text-slate-300">
-            <SocialLinks
-              contact={
-                normalizedVenue.contact
-              }
-            />
+            <SocialLinks contact={normalizedVenue.contact} />
           </section>
 
           <section className="rounded-[1.75rem] border border-white/10 bg-white/[0.045] p-5 text-slate-100 shadow-2xl backdrop-blur-xl [&_*]:text-slate-100 [&_a]:text-cyan-300 [&_a:hover]:text-cyan-200 [&_h2]:text-white [&_h3]:text-white [&_p]:text-slate-300">
             <VenueHours
-              hours={
-                normalizedVenue.hours
-              }
-              isOpen={
-                liveStatus?.is_open_for_dropins
-              }
+              hours={normalizedVenue.hours}
+              isOpen={liveStatus?.is_open_for_dropins}
             />
           </section>
 
           <VenueProfileCommunitySignals
-            happenings={
-              communityHappenings
-            }
-            placeSignals={
-              communityPlaceSignals
-            }
+            happenings={communityHappenings}
+            placeSignals={communityPlaceSignals}
           />
 
-          {upcomingEvents.length >
-            0 && (
+          {upcomingEvents.length > 0 && (
             <section className="rounded-[1.75rem] border border-white/10 bg-white/[0.045] p-5 shadow-2xl backdrop-blur-xl">
               <h2 className="mb-4 text-sm font-black uppercase tracking-[0.22em] text-white">
                 Upcoming Events
               </h2>
 
               <EventCarousel
-                events={
-                  upcomingEvents
-                }
-                interestedEventIds={
-                  interestedEventIds
-                }
+                events={upcomingEvents}
+                interestedEventIds={interestedEventIds}
               />
             </section>
           )}
