@@ -4,6 +4,7 @@ import { Geist, Geist_Mono } from 'next/font/google'
 import { createServerClient } from '@/lib/supabase/server'
 import { SupabaseProvider } from '@/components/SupabaseProvider'
 import Navbar from '@/components/Navbar'
+import FlowHandoffProvider from '@/components/flows/FlowHandoffProvider'
 
 const geistSans = Geist({
   variable: '--font-geist-sans',
@@ -43,8 +44,10 @@ export default async function RootLayout({
         className={`min-h-screen bg-white text-black antialiased ${geistSans.variable} ${geistMono.variable}`}
       >
         <SupabaseProvider initialSession={session}>
-          <Navbar />
-          <main className="w-full h-full">{children}</main>
+          <FlowHandoffProvider>
+            <Navbar />
+            <main className="w-full h-full">{children}</main>
+          </FlowHandoffProvider>
         </SupabaseProvider>
       </body>
     </html>

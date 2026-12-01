@@ -1,10 +1,10 @@
-
 'use client'
 
-import { useCallback, useState } from 'react'
+import { useCallback, useRef, useState } from 'react'
 import Link from 'next/link'
 
 import RoamAuthSheet from '@/components/auth/RoamAuthSheet'
+import { useFlowHandoff } from '@/components/flows/FlowHandoffProvider'
 import { useUser } from '@/hooks/useUser'
 import { getAppDownloadLink } from '@/lib/constants/appLinks'
 import { logEvent } from '@/lib/logEvent'
@@ -163,6 +163,27 @@ export default function VenueBuildFlowButton({
   const [authSheetOpen, setAuthSheetOpen] =
     useState(false)
 
+  // ==========================================================
+  // FLOW HANDOFF — PRESENTATION AND REQUEST PROTECTION
+  //
+  // The optional provider controls transition presentation.
+  // It does not own authentication, attribution or generation.
+  //
+  // The local ref prevents duplicate attribution requests
+  // while an authenticated continuation is being prepared.
+  // ==========================================================
+
+  const flowHandoff = useFlowHandoff()
+
+  const startHandoff = flowHandoff?.startHandoff
+  const cancelHandoff = flowHandoff?.cancelHandoff
+  const isHandoffActive = flowHandoff?.isHandoffActive ?? false
+
+  const navigationPendingRef = useRef(false)
+
+  const [isNavigationPending, setIsNavigationPending] =
+    useState(false)
+
   const normalizedCity =
     typeof city === 'string'
       ? city.trim()
@@ -180,6 +201,47 @@ export default function VenueBuildFlowButton({
         city: normalizedCity,
       })
     : null
+
+  // ==========================================================
+  // FLOW HANDOFF — EXISTING DOCUMENT NAVIGATION
+  //
+  // Preserve the original full-document navigation used
+  // by authenticated Edition attribution and email/password
+  // authentication continuation.
+  //
+  // The provider persists presentation metadata in
+  // sessionStorage so the destination can restore the overlay.
+  //
+  // An unavailable transition must never prevent navigation.
+  // ==========================================================
+
+  const navigateWithDocumentHandoff = useCallback(() => {
+    if (!flowHref) return
+
+    const handoffId =
+      startHandoff?.({
+        venueId: normalizedVenueId,
+        venueName,
+        destination: flowHref,
+        navigationMode: 'document',
+      }) ?? null
+
+    try {
+      window.location.assign(flowHref)
+    } catch (error) {
+      if (handoffId) {
+        cancelHandoff?.(handoffId)
+      }
+
+      throw error
+    }
+  }, [
+    flowHref,
+    normalizedVenueId,
+    venueName,
+    startHandoff,
+    cancelHandoff,
+  ])
 
   // ==========================================================
   // INSPIRED OUTINGS — GOOGLE AUTHENTICATION RETURN
@@ -215,6 +277,10 @@ export default function VenueBuildFlowButton({
   const handleGuestBuildFlow = useCallback(() => {
     if (!flowHref) return
 
+    if (navigationPendingRef.current || isHandoffActive) {
+      return
+    }
+
     logVenueFlowClick({
       venueId: normalizedVenueId,
       city: normalizedCity,
@@ -222,29 +288,60 @@ export default function VenueBuildFlowButton({
     })
 
     setAuthSheetOpen(true)
-  }, [flowHref, normalizedVenueId, normalizedCity])
+  }, [
+    flowHref,
+    normalizedVenueId,
+    normalizedCity,
+    isHandoffActive,
+  ])
 
   const handleFlowAuthenticated = useCallback(
     async () => {
       if (!flowHref) return
 
-      // ======================================================
-      // INSPIRED OUTINGS — EMAIL/PASSWORD AUTH CONTINUATION
-      //
-      // RoamAuthForm awaits onAuthenticated and does not
-      // perform an additional redirect in this path.
-      //
-      // The guest has now authenticated and is continuing
-      // the original Build a Flow action.
-      //
-      // Opening the authentication sheet alone never counts.
-      // ======================================================
+      if (navigationPendingRef.current || isHandoffActive) {
+        return
+      }
 
-      await recordEditionInspiration(editionReferral)
+      navigationPendingRef.current = true
+      setIsNavigationPending(true)
 
-      window.location.assign(flowHref)
+      try {
+        // ======================================================
+        // INSPIRED OUTINGS — EMAIL/PASSWORD AUTH CONTINUATION
+        //
+        // RoamAuthForm awaits onAuthenticated and does not
+        // perform an additional redirect in this path.
+        //
+        // The guest has now authenticated and is continuing
+        // the original Build a Flow action.
+        //
+        // Opening the authentication sheet alone never counts.
+        // ======================================================
+
+        await recordEditionInspiration(editionReferral)
+
+        // ====================================================
+        // FLOW HANDOFF — AUTHENTICATED CONTINUATION
+        //
+        // Begin the transition only after authentication
+        // and the existing attribution request have completed.
+        //
+        // Preserve full-document navigation.
+        // ====================================================
+
+        navigateWithDocumentHandoff()
+      } finally {
+        navigationPendingRef.current = false
+        setIsNavigationPending(false)
+      }
     },
-    [flowHref, editionReferral],
+    [
+      flowHref,
+      editionReferral,
+      isHandoffActive,
+      navigateWithDocumentHandoff,
+    ],
   )
 
   // ==========================================================
@@ -261,16 +358,6 @@ export default function VenueBuildFlowButton({
 
   const handleAuthenticatedBuildFlowClick = useCallback(
     (event: React.MouseEvent<HTMLAnchorElement>) => {
-      logVenueFlowClick({
-        venueId: normalizedVenueId,
-        city: normalizedCity,
-        authenticated: true,
-      })
-
-      if (!editionReferral || !flowHref) {
-        return
-      }
-
       if (
         event.button !== 0 ||
         event.metaKey ||
@@ -279,22 +366,95 @@ export default function VenueBuildFlowButton({
         event.altKey ||
         event.defaultPrevented
       ) {
+        logVenueFlowClick({
+          venueId: normalizedVenueId,
+          city: normalizedCity,
+          authenticated: true,
+        })
+
+        return
+      }
+
+      // ======================================================
+      // FLOW HANDOFF — DUPLICATE NAVIGATION PROTECTION
+      //
+      // Protect ordinary navigation without interfering
+      // with modified clicks or native browser link behavior.
+      // ======================================================
+
+      if (navigationPendingRef.current || isHandoffActive) {
+        event.preventDefault()
+        return
+      }
+
+      logVenueFlowClick({
+        venueId: normalizedVenueId,
+        city: normalizedCity,
+        authenticated: true,
+      })
+
+      if (!flowHref) {
+        return
+      }
+
+      // ======================================================
+      // FLOW HANDOFF — ORDINARY CLIENT-SIDE NAVIGATION
+      //
+      // Activate the persistent overlay and allow Next.js
+      // Link to perform its original navigation.
+      //
+      // No router replacement, artificial delay or
+      // additional generation request is introduced.
+      // ======================================================
+
+      if (!editionReferral) {
+        startHandoff?.({
+          venueId: normalizedVenueId,
+          venueName,
+          destination: flowHref,
+          navigationMode: 'client',
+        })
+
         return
       }
 
       event.preventDefault()
 
-      void (async () => {
-        await recordEditionInspiration(editionReferral)
+      navigationPendingRef.current = true
+      setIsNavigationPending(true)
 
-        window.location.assign(flowHref)
+      void (async () => {
+        try {
+          await recordEditionInspiration(editionReferral)
+
+          // ==================================================
+          // FLOW HANDOFF — EDITION-ATTRIBUTED NAVIGATION
+          //
+          // Preserve the existing attribution ordering
+          // and full-document navigation behavior.
+          // ==================================================
+
+          navigateWithDocumentHandoff()
+        } catch (error) {
+          console.error(
+            '[VenueBuildFlowButton] Flow navigation failed:',
+            error,
+          )
+        } finally {
+          navigationPendingRef.current = false
+          setIsNavigationPending(false)
+        }
       })()
     },
     [
       normalizedVenueId,
       normalizedCity,
+      venueName,
       editionReferral,
       flowHref,
+      isHandoffActive,
+      startHandoff,
+      navigateWithDocumentHandoff,
     ],
   )
 
@@ -310,6 +470,9 @@ export default function VenueBuildFlowButton({
     'focus-visible:outline-cyan-300',
     'disabled:cursor-wait disabled:opacity-60',
   ].join(' ')
+
+  const isFlowNavigationBusy =
+    isNavigationPending || isHandoffActive
 
   if (!flowHref) {
     return (
@@ -337,19 +500,30 @@ export default function VenueBuildFlowButton({
         <Link
           href={flowHref}
           onClick={handleAuthenticatedBuildFlowClick}
-          className={buttonClassName}
+          aria-busy={isFlowNavigationBusy}
+          className={[
+            buttonClassName,
+            isFlowNavigationBusy
+              ? 'cursor-wait opacity-60'
+              : '',
+          ].join(' ')}
         >
-          Build a Flow
+          {isFlowNavigationBusy
+            ? 'Building your Flow…'
+            : 'Build a Flow'}
           <FlowArrowIcon />
         </Link>
       ) : (
         <button
           type="button"
-          disabled={authLoading}
+          disabled={authLoading || isFlowNavigationBusy}
+          aria-busy={isFlowNavigationBusy}
           onClick={handleGuestBuildFlow}
           className={buttonClassName}
         >
-          Build a Flow
+          {isFlowNavigationBusy
+            ? 'Building your Flow…'
+            : 'Build a Flow'}
           <FlowArrowIcon />
         </button>
       )}
@@ -385,7 +559,7 @@ export default function VenueBuildFlowButton({
                 'noopener,noreferrer',
               )
             }}
-            className="inline-flex min-h-11 w-full items-center justify-center rounded-xl border border-cyan-300/20 bg-cyan-300/[0.09] px-4 text-sm font-semibold text-cyan-200 transition hover:bg-cyan-300/[0.15] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-300"
+            className="inline-flex min-h-11 w-full items-center justify-center rounded-xl border border-cyan-300/20 bg-cyan-300/[0.09] px-4 py-2.5 text-sm font-semibold text-cyan-200 transition hover:bg-cyan-300/[0.15] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-300"
           >
             Get the RoamCurated App
           </button>

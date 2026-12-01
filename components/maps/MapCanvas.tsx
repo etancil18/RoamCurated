@@ -39,6 +39,7 @@ import VenuePreviewSheet, {
 import { useCityData } from '@/hooks/useCityData'
 import { useMapInitialization } from '@/hooks/useMapInitialization'
 import { useUserLocation } from '@/hooks/useUserLocation'
+import { useFlowHandoff } from '@/components/flows/FlowHandoffProvider'
 
 import { CITY_CONFIGS } from '@/config/cities'
 import { THEME_COLORS } from '@/config/themeColors'
@@ -298,6 +299,23 @@ export default function MapCanvas({
   isPanelOpen = false,
   onRequestClosePanel,
 }: Props) {
+    // ==========================================================
+  // FLOW HANDOFF — DESTINATION TRANSITION CONTEXT
+  //
+  // Optional presentation infrastructure.
+  //
+  // Ordinary map navigation, venue restoration and Flow
+  // generation remain independent of this provider.
+  // ==========================================================
+
+  const flowHandoff = useFlowHandoff()
+
+  const activeFlowHandoff =
+    flowHandoff?.activeHandoff ?? null
+
+  const completeFlowHandoff =
+    flowHandoff?.completeHandoff
+
   const [
     selectedCity,
     setSelectedCity,
@@ -1737,6 +1755,175 @@ export default function MapCanvas({
     handleGenerateFlowFromPreview,
   ])
 
+    // ==========================================================
+  // FLOW HANDOFF — DESTINATION READINESS
+  //
+  // Reveal the map only when the matching venue-profile
+  // handoff has reached its intended destination.
+  //
+  // Wait for:
+  // - The requested city to initialize.
+  // - The Leaflet map and viewport to become available.
+  // - The canonical starting venue to resolve.
+  // - The venue restoration, generation feedback or
+  //   matching generated route to become available.
+  //
+  // Do not wait for the entire Flow generation request.
+  // Existing generation feedback and error recovery remain
+  // responsible for communicating that process.
+  //
+  // This effect performs no navigation, API requests,
+  // camera movements or Flow generation.
+  // ==========================================================
+
+  useEffect(() => {
+    if (
+      !activeFlowHandoff ||
+      !completeFlowHandoff ||
+      !selectedCity ||
+      !mapRef.current ||
+      !mapBounds ||
+      !mapCenterPoint
+    ) {
+      return
+    }
+
+    const handoffId =
+      activeFlowHandoff.id
+
+    const handoffVenueId =
+      activeFlowHandoff.venueId
+
+    if (
+      autoGenerateFlowVenueId !== handoffVenueId ||
+      venueToRestore?.id !== handoffVenueId
+    ) {
+      return
+    }
+
+    const destinationParams =
+      new URLSearchParams(
+        activeFlowHandoff.destination.split('?')[1] ?? ''
+      )
+
+    if (
+      destinationParams.get('city') !== selectedCity
+    ) {
+      return
+    }
+
+    const matchingVenue =
+      allVenues.find(
+        (venue) =>
+          venue.id === handoffVenueId
+      )
+
+    if (
+      !matchingVenue ||
+      !Number.isFinite(matchingVenue.lat) ||
+      !Number.isFinite(matchingVenue.lon)
+    ) {
+      return
+    }
+
+    const hasRestoredAnchor =
+      selectedVenue?.id === handoffVenueId &&
+      restoredVenueIdRef.current === handoffVenueId &&
+      focusedVenueIdRef.current === handoffVenueId
+
+    const hasMatchingGeneratedRoute =
+      visibleRoute.length > 1 &&
+      visibleRoute.some(
+        (venue) => venue.id === handoffVenueId
+      )
+
+    const hasMatchingGenerationFeedback =
+      autoFlowRequestRef.current === handoffVenueId &&
+      (
+        isGeneratingExploreFlow ||
+        Boolean(exploreFlowError)
+      )
+
+    if (
+      !hasRestoredAnchor &&
+      !hasMatchingGeneratedRoute &&
+      !hasMatchingGenerationFeedback
+    ) {
+      return
+    }
+
+    const map = mapRef.current
+
+    let cancelled = false
+
+    let firstFrame: number | null = null
+    let secondFrame: number | null = null
+
+    const revealDestination = () => {
+      if (cancelled) {
+        return
+      }
+
+      // Allow the existing map and interface updates
+      // an opportunity to render before fading away
+      // the handoff overlay.
+
+      firstFrame =
+        window.requestAnimationFrame(() => {
+          firstFrame = null
+
+          secondFrame =
+            window.requestAnimationFrame(() => {
+              secondFrame = null
+
+              if (
+                cancelled ||
+                mapRef.current !== map
+              ) {
+                return
+              }
+
+              completeFlowHandoff(
+                handoffId,
+                handoffVenueId
+              )
+            })
+        })
+    }
+
+    map.whenReady(revealDestination)
+
+    return () => {
+      cancelled = true
+
+      map.off(
+        'load',
+        revealDestination
+      )
+
+      if (firstFrame !== null) {
+        window.cancelAnimationFrame(firstFrame)
+      }
+
+      if (secondFrame !== null) {
+        window.cancelAnimationFrame(secondFrame)
+      }
+    }
+  }, [
+    activeFlowHandoff,
+    completeFlowHandoff,
+    selectedCity,
+    autoGenerateFlowVenueId,
+    venueToRestore?.id,
+    allVenues,
+    selectedVenue?.id,
+    visibleRoute,
+    isGeneratingExploreFlow,
+    exploreFlowError,
+    mapBounds,
+    mapCenterPoint,
+  ])
+  
   const filteredVenues =
     useMemo(() => {
       const term =
