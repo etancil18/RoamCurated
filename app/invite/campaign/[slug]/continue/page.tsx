@@ -687,12 +687,6 @@ function CampaignAuthentication({
                   recover a previously claimed Collection.
                 </p>
               )}
-
-              <p className="text-xs leading-6 text-[#a5a19a]">
-                If email confirmation is required,
-                verify your address and return
-                to this invitation.
-              </p>
             </div>
           </section>
 
