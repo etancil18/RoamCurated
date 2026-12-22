@@ -45331,7 +45331,102 @@ const nycData = [
   "tags": "detroit-style, pizza, sicilian, pepperoni, wings, pilsner, arcade, nintendo, vhs, americana, vintage, kitsch, booths, checkered, sharing, neighborhood, clubhouse",
   "price": "$$",
   "duration": 1
-}
+},
+{
+  "id": "48d7c1fe-ea22-4415-b931-c9fddb8abd91",
+  "name": "Choice Market",
+  "vibe": "relaxed, rustic, communal, bohemian, welcoming, unpretentious",
+  "type": ["breakfast", "brunch", "cafe"],
+  "lat": "40.6884013",
+  "lon": "-73.9629705",
+  "link": "https://www.instagram.com/choicebrooklyn/?hl=en",
+  "cover": "img/venues/choice-market-nyc.jpg",
+  "openNow": "TRUE",
+  "hours": [
+    "Sunday: 8:00 AM–8:00 PM",
+    "Monday: 8:00 AM–8:00 PM",
+    "Tuesday: 8:00 AM–8:00 PM",
+    "Wednesday: 8:00 AM–8:00 PM",
+    "Thursday: 8:00 AM–8:00 PM",
+    "Friday: 8:00 AM–8:00 PM",
+    "Saturday: 8:00 AM–8:00 PM"
+    ],
+    "dateEvents": [
+      { "date": "-", "title": "-", "time": "-" },
+      { "date": "-", "title": "-", "time": "-" }
+    ],
+    "hoursNumeric": {
+      "sun": { "open": 8, "close": 20 },
+      "mon": { "open": 8, "close": 20 },
+      "tue": { "open": 8, "close": 20 },
+      "wed": { "open": 8, "close": 20 },
+      "thu": { "open": 8, "close": 20 },
+      "fri": { "open": 8, "close": 20 },
+      "sat": { "open": 8, "close": 20 }
+    },
+    "dayParts": {
+      "mon": "M",
+      "tue": "M",
+      "wed": "M",
+      "thu": "M",
+      "fri": "M",
+      "sat": "MD",
+      "sun": "MD"
+    },
+    "timeCategory": "morning, midday",
+    "energyRamp": 2,
+    "tags": "french, bakery, house-baked bread, croissants, pastries, espresso, smoothies, paninis, breakfast burritos, french toast, omelets, locally sourced, sidewalk seating, communal tables, family-owned, corner storefront, prepared foods, picnic-friendly",
+    "price": "$",
+    "duration": 0.75
+  },
+  {
+    "id": "c8e4ff36-f7e8-47fd-b5bf-2f2b95e7f655",
+    "slug": "walters-nyc",
+    "name": "Walter's",
+    "vibe": "convivial, lively, intimate, classic, polished, approachable",
+    "type": ["brunch", "lunch"],
+    "lat": "40.6895015",
+    "lon": "-73.9732615",
+    "link": "https://www.instagram.com/waltersbk/?hl=en",
+    "cover": "img/venues/walters-nyc.jpg",
+    "openNow": "TRUE",
+    "hours": [
+      "Sunday: 9:00 AM–10:00 PM",
+      "Monday: 11:00 AM–11:00 PM",
+      "Tuesday: 11:00 AM–11:00 PM",
+      "Wednesday: 11:00 AM–11:00 PM",
+      "Thursday: 11:00 AM–11:00 PM",
+      "Friday: 11:00 AM–12:00 AM",
+      "Saturday: 9:00 AM–12:00 AM"
+    ],
+    "dateEvents": [
+      { "date": "-", "title": "-", "time": "-" },
+      { "date": "-", "title": "-", "time": "-" }
+    ],
+    "hoursNumeric": {
+      "sun": { "open": 9, "close": 22 },
+      "mon": { "open": 11, "close": 23 },
+      "tue": { "open": 11, "close": 23 },
+      "wed": { "open": 11, "close": 23 },
+      "thu": { "open": 11, "close": 23 },
+      "fri": { "open": 11, "close": 24 },
+      "sat": { "open": 9, "close": 24 }
+    },
+    "dayParts": {
+      "mon": "MD",
+      "tue": "MD",
+      "wed": "MD",
+      "thu": "MD",
+      "fri": "MD",
+      "sat": "MD",
+      "sun": "MD"
+    },
+    "timeCategory": "midday, afternoon",
+    "energyRamp": 3,
+    "tags": "american bistro, raw bar, east coast oysters, shrimp cocktail, steak frites, chicken and waffles, eggs benedict, shakshuka, burgers, steak tartare, comfort food, martinis, classic cocktails, day drinking, bar seating, sidewalk dining, neighborhood institution, park-adjacent",
+    "price": "$$$",
+    "duration": 1.5
+  }
 ];
 
 export default nycData;
