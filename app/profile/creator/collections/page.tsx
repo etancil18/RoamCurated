@@ -1,27 +1,23 @@
+// app/profile/creator/collections/page.tsx
+
 import type { Metadata } from 'next'
-import type { ReactNode } from 'react'
 import Link from 'next/link'
+import { redirect } from 'next/navigation'
 import {
-  redirect,
-} from 'next/navigation'
+  ArrowLeft,
+  ArrowUpRight,
+  ChevronRight,
+  Globe2,
+  ImageIcon,
+  Lock,
+  Plus,
+  Star,
+} from 'lucide-react'
 
-import {
-  createCreatorCollectionAction,
-  deleteCreatorCollectionAction,
-  reorderCreatorCollectionsAction,
-  setCreatorCollectionFeaturedAction,
-  setCreatorCollectionVisibilityAction,
-  updateCreatorCollectionAction,
-} from './actions'
-
-import {
-  createServerClient,
-} from '@/lib/supabase/server'
-
-import {
-  normalizeCityKey,
-  SUPPORTED_CITIES,
-} from '@/lib/cities/normalizeCity'
+import { reorderCreatorCollectionsAction } from './actions'
+import { createServerClient } from '@/lib/supabase/server'
+import { getCityLabel } from '@/lib/cities/normalizeCity'
+import { CREATOR_COLLECTION_MEDIA_BUCKET } from '@/lib/creator/collectionMedia'
 
 export const dynamic = 'force-dynamic'
 
@@ -41,6 +37,7 @@ type Props = {
   searchParams?: Promise<{
     status?: string
     message?: string
+    reorder?: string
   }>
 }
 
@@ -57,6 +54,7 @@ type CreatorCollectionRow = {
   slug: string
   description: string | null
   cover_image_url: string | null
+  cover_media_id: string | null
   city: string | null
   category: string | null
   visibility: 'public' | 'private'
@@ -75,28 +73,31 @@ type CollectionsPageData = {
   collections: CreatorCollectionRow[]
   venueCountsByCollectionId:
     CollectionVenueCountMap
+  coverUrlsByCollectionId: Record<string, string | null>
 }
 
 /* =========================================================
- * Page
+ * Collections library
  * ======================================================= */
+
+const COLLECTIONS_HREF = '/profile/creator/collections'
+const NEW_COLLECTION_HREF = `${COLLECTIONS_HREF}/new`
+const PRIMARY_BUTTON_CLASS =
+  'inline-flex min-h-12 shrink-0 items-center justify-center gap-2 rounded-full bg-white px-5 py-3 text-sm font-semibold text-black transition hover:bg-neutral-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-4 focus-visible:ring-offset-black'
+const SECONDARY_BUTTON_CLASS =
+  'inline-flex min-h-11 items-center justify-center gap-2 rounded-full border border-neutral-700 px-4 py-2.5 text-sm font-medium text-neutral-200 transition hover:border-neutral-500 hover:bg-neutral-900 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70'
 
 export default async function CreatorCollectionsPage({
   searchParams,
 }: Props) {
   const resolvedSearchParams =
-    searchParams
-      ? await searchParams
-      : undefined
+    searchParams ? await searchParams : undefined
 
-  const pageData =
-    await loadCreatorCollectionsPage()
+  const pageData = await loadCreatorCollectionsPage()
 
   if (!pageData) {
     redirect(
-      `/login?next=${encodeURIComponent(
-        '/profile/creator/collections'
-      )}`
+      `/login?next=${encodeURIComponent(COLLECTIONS_HREF)}`
     )
   }
 
@@ -104,145 +105,261 @@ export default async function CreatorCollectionsPage({
     profile,
     collections,
     venueCountsByCollectionId,
+    coverUrlsByCollectionId,
   } = pageData
 
-  const publicCollectionCount =
-    collections.filter(
-      (collection) =>
-        collection.visibility === 'public'
-    ).length
-
-  const featuredCollectionCount =
-    collections.filter(
-      (collection) =>
-        collection.visibility === 'public' &&
-        collection.featured
-    ).length
+  const reorderMode =
+    resolvedSearchParams?.reorder === '1' &&
+    collections.length > 1
 
   const publicProfileHref =
     profile.username
-      ? `/u/${encodeURIComponent(
-          profile.username
-        )}`
+      ? `/u/${encodeURIComponent(profile.username)}`
       : null
+
+  const orderedIds = collections.map((collection) => collection.id)
 
   return (
     <main className="min-h-screen w-full overflow-x-clip bg-black px-4 pb-16 pt-[calc(4rem+env(safe-area-inset-top)+1rem)] text-white sm:px-6">
-      <div className="mx-auto w-full min-w-0 max-w-5xl">
-        <CollectionsHeader
-          username={profile.username}
-          publicProfileHref={
-            publicProfileHref
-          }
-        />
+      <div className="mx-auto w-full min-w-0 max-w-2xl">
+        <header className="flex min-w-0 items-center justify-between gap-3 border-b border-neutral-800 pb-4">
+          <div className="flex min-w-0 items-center gap-3">
+            <Link
+              href="/profile/creator"
+              aria-label="Back to creator settings"
+              className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-neutral-300 transition hover:bg-white/10 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70"
+            >
+              <ArrowLeft aria-hidden="true" className="h-5 w-5" />
+            </Link>
 
-        <div className="mt-6 space-y-5">
+            <div className="min-w-0">
+              <h1 className="text-lg font-semibold tracking-tight text-white sm:text-xl">
+                Collections
+              </h1>
+              <p className="mt-1 text-xs text-neutral-400">
+                {collections.length.toLocaleString()}{' '}
+                {collections.length === 1 ? 'collection' : 'collections'}
+              </p>
+            </div>
+          </div>
+
+          {collections.length > 0 && (
+            <Link href={NEW_COLLECTION_HREF} className={PRIMARY_BUTTON_CLASS}>
+              <Plus aria-hidden="true" className="h-4 w-4" />
+              New collection
+            </Link>
+          )}
+        </header>
+
+        <div className="space-y-5 pt-5 sm:pt-7">
           <ActionFeedback
-            status={
-              resolvedSearchParams?.status
-            }
-            message={
-              resolvedSearchParams?.message
-            }
+            status={resolvedSearchParams?.status}
+            message={resolvedSearchParams?.message}
           />
 
-          <CollectionsOverview
-            totalCount={
-              collections.length
-            }
-            publicCount={
-              publicCollectionCount
-            }
-            featuredCount={
-              featuredCollectionCount
-            }
-            creatorModeEnabled={
-              profile.creator_mode_enabled ===
-              true
-            }
-          />
+          {!profile.creator_mode_enabled || !profile.username?.trim() ? (
+            <details className="rounded-xl border border-neutral-800 bg-neutral-950 px-4 py-3">
+              <summary className="cursor-pointer text-sm font-medium text-neutral-300">
+                Public profile setup
+              </summary>
 
-          <CreateCollectionPanel
-            nextSortOrder={
-              getNextSortOrder(
-                collections
-              )
-            }
-          />
+              {!profile.creator_mode_enabled && (
+                <div className="mt-3 text-xs leading-5 text-neutral-400">
+                  You can build collections now. Enable Creator Mode
+                  when you are ready to share them.
+                  <Link
+                    href="/profile/creator"
+                    className="ml-2 font-medium text-white underline underline-offset-4"
+                  >
+                    Creator settings
+                  </Link>
+                </div>
+              )}
 
-          <CollectionsList
-            collections={collections}
-            username={profile.username}
-            venueCountsByCollectionId={
-              venueCountsByCollectionId
-            }
-          />
+              {!profile.username?.trim() && (
+                <div className="mt-3 text-xs leading-5 text-neutral-400">
+                  Add a username to share your public profile.
+                  <Link
+                    href="/profile"
+                    className="ml-2 font-medium text-white underline underline-offset-4"
+                  >
+                    Profile settings
+                  </Link>
+                </div>
+              )}
+            </details>
+          ) : null}
+
+          {collections.length === 0 ? (
+            <section className="flex flex-col items-center rounded-2xl border border-dashed border-neutral-700 px-5 py-12 text-center">
+              <span className="flex h-14 w-14 items-center justify-center rounded-full bg-neutral-900 text-neutral-400">
+                <ImageIcon aria-hidden="true" className="h-6 w-6" />
+              </span>
+              <h2 className="mt-5 text-lg font-semibold text-white">
+                Start with a place you love.
+              </h2>
+              <p className="mt-2 max-w-sm text-sm leading-6 text-neutral-400">
+                Bring your favorite places together in a collection.
+              </p>
+              <Link href={NEW_COLLECTION_HREF} className={`${PRIMARY_BUTTON_CLASS} mt-5`}>
+                <Plus aria-hidden="true" className="h-4 w-4" />
+                Create a collection
+              </Link>
+            </section>
+          ) : (
+            <section aria-label="Your collections">
+              <div className="flex flex-wrap items-center justify-between gap-3 pb-3">
+                {publicProfileHref ? (
+                  <Link
+                    href={publicProfileHref}
+                    className="inline-flex min-h-11 items-center gap-2 text-sm text-neutral-400 transition hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70 rounded-md"
+                  >
+                    View public profile
+                    <ArrowUpRight aria-hidden="true" className="h-4 w-4" />
+                  </Link>
+                ) : <span />}
+
+                {collections.length > 1 && (
+                  <Link
+                    href={reorderMode ? COLLECTIONS_HREF : `${COLLECTIONS_HREF}?reorder=1`}
+                    className={SECONDARY_BUTTON_CLASS}
+                  >
+                    {reorderMode ? 'Done' : 'Reorder'}
+                  </Link>
+                )}
+              </div>
+
+              <ul className="divide-y divide-neutral-800">
+                {collections.map((collection, index) => (
+                  <li key={collection.id} className="flex min-w-0 items-center gap-2 py-3">
+                    <CollectionLibraryRow
+                      collection={collection}
+                      coverUrl={coverUrlsByCollectionId[collection.id] ?? null}
+                      venueCount={venueCountsByCollectionId[collection.id] ?? 0}
+                      publicProfileHref={publicProfileHref}
+                    />
+
+                    {reorderMode && (
+                      <div className="flex shrink-0 flex-col gap-1">
+                        <CollectionMoveForm
+                          collectionId={collection.id}
+                          collectionTitle={collection.title}
+                          orderedIds={orderedIds}
+                          direction="up"
+                          disabled={index === 0}
+                        />
+                        <CollectionMoveForm
+                          collectionId={collection.id}
+                          collectionTitle={collection.title}
+                          orderedIds={orderedIds}
+                          direction="down"
+                          disabled={index === collections.length - 1}
+                        />
+                      </div>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
         </div>
       </div>
     </main>
   )
 }
 
-/* =========================================================
- * Header
- * ======================================================= */
-
-function CollectionsHeader({
-  username,
+function CollectionLibraryRow({
+  collection,
+  coverUrl,
+  venueCount,
   publicProfileHref,
 }: {
-  username: string | null
+  collection: CreatorCollectionRow
+  coverUrl: string | null
+  venueCount: number
   publicProfileHref: string | null
 }) {
+  const href =
+    `${COLLECTIONS_HREF}/${encodeURIComponent(collection.id)}`
+
+  const publicHref =
+    publicProfileHref && collection.visibility === 'public'
+      ? `${publicProfileHref}/collections/${encodeURIComponent(collection.slug)}`
+      : null
+
+  const isPublic = collection.visibility === 'public'
+
   return (
-    <header className="w-full min-w-0">
-      <div className="flex min-w-0 flex-col gap-5 sm:flex-row sm:items-start sm:justify-between">
-        <div className="min-w-0">
-          <p className="text-xs font-semibold uppercase tracking-[0.26em] text-indigo-400">
-            Creator Mode
-          </p>
-
-          <h1 className="mt-2 text-3xl font-semibold tracking-tight text-white sm:text-4xl">
-            Creator collections
-          </h1>
-
-          {!username ? (
-            <p className="mt-3 rounded-xl border border-amber-500/20 bg-amber-500/[0.06] px-3 py-2.5 text-xs leading-5 text-amber-200/80">
-              Add a username before your
-              public collection routes can
-              be shared.
-            </p>
-          ) : null}
+    <article className="min-w-0 flex-1">
+      <Link
+        href={href}
+        aria-label={`Edit ${collection.title}`}
+        className="group flex min-w-0 items-center gap-3 rounded-xl py-1 transition hover:bg-neutral-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70 sm:gap-4"
+      >
+        <div className="relative flex h-24 w-24 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-neutral-800 bg-neutral-900 sm:h-28 sm:w-28">
+          <ImageIcon aria-hidden="true" className="h-6 w-6 text-neutral-500" />
+          {coverUrl && (
+            <div
+              aria-hidden="true"
+              className="absolute inset-0 bg-cover bg-center"
+              style={{ backgroundImage: `url(${JSON.stringify(coverUrl)})` }}
+            />
+          )}
         </div>
 
-        <nav
-          aria-label="Creator collection navigation"
-          className="flex shrink-0 flex-wrap gap-2"
-        >
-          <Link
-            href="/profile/creator"
-            className="inline-flex items-center justify-center rounded-full border border-neutral-800 bg-neutral-950 px-4 py-2 text-sm font-medium text-neutral-300 transition hover:border-neutral-600 hover:bg-neutral-900 hover:text-white"
-          >
-            ← Creator Settings
-          </Link>
+        <div className="min-w-0 flex-1">
+          <h2 className="line-clamp-2 break-words text-base font-semibold tracking-tight text-white">
+            {collection.title}
+          </h2>
 
-          {publicProfileHref ? (
-            <Link
-              href={publicProfileHref}
-              className="inline-flex items-center justify-center rounded-full border border-indigo-500/30 bg-indigo-500/10 px-4 py-2 text-sm font-semibold text-indigo-200 transition hover:border-indigo-400/60 hover:bg-indigo-500/20 hover:text-white"
-            >
-              View Public Profile →
-            </Link>
-          ) : null}
-        </nav>
-      </div>
-    </header>
+          <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-neutral-400">
+            {collection.city && (
+              <span>{getCityLabel(collection.city) ?? collection.city}</span>
+            )}
+            {collection.city && <span aria-hidden="true">·</span>}
+            <span>
+              {venueCount.toLocaleString()}{' '}
+              {venueCount === 1 ? 'venue' : 'venues'}
+            </span>
+          </p>
+
+          <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-neutral-400">
+            <span className="inline-flex items-center gap-1.5">
+              {isPublic ? (
+                <Globe2 aria-hidden="true" className="h-3.5 w-3.5" />
+              ) : (
+                <Lock aria-hidden="true" className="h-3.5 w-3.5" />
+              )}
+              {isPublic ? 'Public' : 'Private'}
+            </span>
+
+            {collection.featured && (
+              <span className="inline-flex items-center gap-1.5">
+                <Star aria-hidden="true" className="h-3.5 w-3.5" />
+                Featured
+              </span>
+            )}
+          </div>
+        </div>
+
+        <ChevronRight
+          aria-hidden="true"
+          className="h-5 w-5 shrink-0 text-neutral-500 transition group-hover:text-white"
+        />
+      </Link>
+
+      {publicHref && (
+        <Link
+          href={publicHref}
+          className="ml-[6.75rem] inline-flex min-h-10 items-center gap-1.5 text-xs text-neutral-400 transition hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70 rounded-md sm:ml-32"
+        >
+          View public collection
+          <ArrowUpRight aria-hidden="true" className="h-3.5 w-3.5" />
+        </Link>
+      )}
+    </article>
   )
 }
-
-/* =========================================================
- * Action feedback
- * ======================================================= */
 
 function ActionFeedback({
   status,
@@ -296,904 +413,15 @@ function ActionFeedback({
   )
 }
 
-/* =========================================================
- * Overview
- * ======================================================= */
-
-function CollectionsOverview({
-  totalCount,
-  publicCount,
-  featuredCount,
-  creatorModeEnabled,
-}: {
-  totalCount: number
-  publicCount: number
-  featuredCount: number
-  creatorModeEnabled: boolean
-}) {
-  return (
-    <section
-      aria-label="Creator collection overview"
-      className="w-full min-w-0 rounded-[1.75rem] border border-neutral-800/90 bg-gradient-to-br from-neutral-950 to-black p-4 sm:p-5"
-    >
-      <div className="flex min-w-0 flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-        <div className="min-w-0">
-          <div
-            className={[
-              'inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-xs font-semibold',
-              creatorModeEnabled
-                ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300'
-                : 'border-neutral-700 bg-neutral-900 text-neutral-500',
-            ].join(' ')}
-          >
-            <span
-              aria-hidden="true"
-              className={[
-                'h-2 w-2 rounded-full',
-                creatorModeEnabled
-                  ? 'bg-emerald-400'
-                  : 'bg-neutral-600',
-              ].join(' ')}
-            />
-
-            {creatorModeEnabled
-              ? 'Creator Mode active'
-              : 'Creator Mode inactive'}
-          </div>
-
-          <p className="mt-3 max-w-xl text-sm leading-6 text-neutral-400">
-            Private collections remain
-            visible only to you. Public
-            collections can appear on your
-            creator profile, while featured
-            collections receive priority.
-          </p>
-        </div>
-
-        <dl className="grid shrink-0 grid-cols-3 gap-2">
-          <OverviewMetric
-            label="Total"
-            value={totalCount}
-          />
-
-          <OverviewMetric
-            label="Public"
-            value={publicCount}
-          />
-
-          <OverviewMetric
-            label="Featured"
-            value={featuredCount}
-          />
-        </dl>
-      </div>
-
-      {!creatorModeEnabled ? (
-        <p className="mt-4 rounded-xl border border-amber-500/20 bg-amber-500/[0.06] px-3 py-2.5 text-xs leading-5 text-amber-200/80">
-          You can prepare collections now,
-          but they will not appear publicly
-          until Creator Mode is enabled.
-        </p>
-      ) : null}
-    </section>
-  )
-}
-
-function OverviewMetric({
-  label,
-  value,
-}: {
-  label: string
-  value: number
-}) {
-  return (
-    <div className="min-w-[76px] rounded-2xl border border-neutral-800 bg-black/30 px-3 py-3 text-center">
-      <dd className="text-lg font-semibold text-white">
-        {value.toLocaleString()}
-      </dd>
-
-      <dt className="mt-1 text-[10px] font-semibold uppercase tracking-[0.14em] text-neutral-600">
-        {label}
-      </dt>
-    </div>
-  )
-}
-
-/* =========================================================
- * Create collection
- * ======================================================= */
-
-function CreateCollectionPanel({
-  nextSortOrder,
-}: {
-  nextSortOrder: number
-}) {
-  return (
-    <details className="group w-full min-w-0 rounded-[1.75rem] border border-indigo-500/25 bg-indigo-500/[0.05]">
-      <summary className="flex cursor-pointer list-none items-center justify-between gap-4 px-4 py-4 sm:px-5">
-        <div className="min-w-0">
-          <p className="text-xs font-semibold uppercase tracking-[0.2em] text-indigo-400">
-            New collection
-          </p>
-
-          <h2 className="mt-1 text-base font-semibold text-white">
-            Create a creator collection
-          </h2>
-        </div>
-
-        <span
-          aria-hidden="true"
-          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-indigo-500/30 bg-indigo-500/10 text-xl text-indigo-300 transition group-open:rotate-45"
-        >
-          +
-        </span>
-      </summary>
-
-      <div className="border-t border-indigo-500/15 p-4 sm:p-5">
-        <form
-          action={createCollectionFormAction}
-          className="space-y-4"
-        >
-          <input
-            type="hidden"
-            name="sort_order"
-            value={nextSortOrder}
-          />
-
-          <CollectionFields />
-
-          <div className="rounded-2xl border border-cyan-500/20 bg-cyan-500/[0.05] px-4 py-3">
-            <p className="text-xs font-semibold uppercase tracking-[0.14em] text-cyan-300">
-              Photos & videos
-            </p>
-
-            <p className="mt-1 text-xs leading-5 text-neutral-500">
-              After creating the collection,
-              open its collection manager to
-              upload carousel media. The
-              first media item becomes the
-              collection cover.
-            </p>
-          </div>
-
-          <div className="flex justify-end">
-            <button
-              type="submit"
-              className="inline-flex items-center justify-center rounded-full bg-indigo-400 px-5 py-2.5 text-sm font-semibold text-black transition hover:bg-indigo-300"
-            >
-              Create Collection
-            </button>
-          </div>
-        </form>
-      </div>
-    </details>
-  )
-}
-
-/* =========================================================
- * Collections list
- * ======================================================= */
-
-function CollectionsList({
-  collections,
-  username,
-  venueCountsByCollectionId,
-}: {
-  collections: CreatorCollectionRow[]
-  username: string | null
-  venueCountsByCollectionId:
-    CollectionVenueCountMap
-}) {
-  if (collections.length === 0) {
-    return (
-      <section className="rounded-[1.75rem] border border-dashed border-neutral-800 bg-neutral-950/50 px-5 py-12 text-center">
-        <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl border border-neutral-800 bg-neutral-900 text-2xl">
-          📚
-        </div>
-
-        <h2 className="mt-4 text-lg font-semibold text-white">
-          No creator collections yet
-        </h2>
-
-        <p className="mx-auto mt-2 max-w-lg text-sm leading-6 text-neutral-500">
-          Create your first collection to
-          organize venues, photos, and
-          videos around a clear local
-          theme.
-        </p>
-      </section>
-    )
-  }
-
-  const orderedIds =
-    collections.map(
-      (collection) =>
-        collection.id
-    )
-
-  return (
-    <section
-      aria-labelledby="creator-collections-list-title"
-      className="w-full min-w-0"
-    >
-      <div className="flex min-w-0 items-end justify-between gap-4">
-        <div className="min-w-0">
-          <p className="text-xs font-semibold uppercase tracking-[0.2em] text-neutral-500">
-            Library
-          </p>
-
-          <h2
-            id="creator-collections-list-title"
-            className="mt-1 text-xl font-semibold text-white"
-          >
-            Your collections
-          </h2>
-        </div>
-
-        <p className="shrink-0 text-xs text-neutral-600">
-          {collections.length.toLocaleString()}{' '}
-          {collections.length === 1
-            ? 'collection'
-            : 'collections'}
-        </p>
-      </div>
-
-      <div className="mt-4 space-y-4">
-        {collections.map(
-          (
-            collection,
-            index
-          ) => (
-            <CollectionEditorCard
-              key={collection.id}
-              collection={collection}
-              username={username}
-              index={index}
-              totalCount={
-                collections.length
-              }
-              orderedIds={
-                orderedIds
-              }
-              venueCount={
-                venueCountsByCollectionId[
-                  collection.id
-                ] ?? 0
-              }
-            />
-          )
-        )}
-      </div>
-    </section>
-  )
-}
-
-/* =========================================================
- * Collection card
- * ======================================================= */
-
-function CollectionVisibilityBadge({
-  visibility,
-}: {
-  visibility:
-    | 'public'
-    | 'private'
-}) {
-  const isPublic =
-    visibility === 'public'
-
-  return (
-    <span
-      className={[
-        'inline-flex items-center gap-2 rounded-full border px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[0.12em]',
-        isPublic
-          ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300'
-          : 'border-neutral-700 bg-neutral-900 text-neutral-400',
-      ].join(' ')}
-    >
-      <span
-        aria-hidden="true"
-        className={[
-          'h-1.5 w-1.5 rounded-full',
-          isPublic
-            ? 'bg-emerald-400'
-            : 'bg-neutral-600',
-        ].join(' ')}
-      />
-
-      {isPublic
-        ? 'Public'
-        : 'Private'}
-    </span>
-  )
-}
-
-function CollectionEditorCard({
-  collection,
-  username,
-  index,
-  totalCount,
-  orderedIds,
-  venueCount,
-}: {
-  collection: CreatorCollectionRow
-  username: string | null
-  index: number
-  totalCount: number
-  orderedIds: string[]
-  venueCount: number
-}) {
-  const publicHref =
-    username &&
-    collection.visibility === 'public'
-      ? `/u/${encodeURIComponent(
-          username
-        )}/collections/${encodeURIComponent(
-          collection.slug
-        )}`
-      : null
-
-  const manageCollectionHref =
-    `/profile/creator/collections/${encodeURIComponent(
-      collection.id
-    )}`
-
-  return (
-    <article className="w-full min-w-0 overflow-hidden rounded-[1.75rem] border border-neutral-800/90 bg-neutral-950/75">
-      <div className="flex min-w-0 flex-col gap-4 border-b border-neutral-800/80 p-4 sm:flex-row sm:items-start sm:justify-between sm:p-5">
-        <div className="min-w-0">
-          <div className="flex flex-wrap items-center gap-2">
-            <CollectionVisibilityBadge
-              visibility={
-                collection.visibility
-              }
-            />
-
-            {collection.featured ? (
-              <span className="rounded-full border border-indigo-500/30 bg-indigo-500/10 px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[0.12em] text-indigo-300">
-                Featured
-              </span>
-            ) : null}
-
-            <span className="rounded-full border border-cyan-500/20 bg-cyan-500/[0.06] px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[0.12em] text-cyan-300">
-              {venueCount.toLocaleString()}{' '}
-              {venueCount === 1
-                ? 'Venue'
-                : 'Venues'}
-            </span>
-
-            <span className="text-[10px] font-medium uppercase tracking-[0.12em] text-neutral-700">
-              Position {index + 1}
-            </span>
-          </div>
-
-          <h3 className="mt-3 break-words text-lg font-semibold text-white">
-            {collection.title}
-          </h3>
-
-          <p className="mt-1 break-all text-xs text-neutral-600">
-            /{collection.slug}
-          </p>
-
-          {collection.city ? (
-            <p className="mt-2 text-xs text-neutral-500">
-              Venue city:{' '}
-              <span className="font-medium text-neutral-300">
-                {collection.city}
-              </span>
-            </p>
-          ) : (
-            <p className="mt-2 text-xs leading-5 text-amber-300/80">
-              Add and save a city before
-              selecting venues.
-            </p>
-          )}
-        </div>
-
-        <div className="flex shrink-0 flex-wrap gap-2">
-          <CollectionMoveForm
-            collectionId={
-              collection.id
-            }
-            orderedIds={orderedIds}
-            direction="up"
-            disabled={index === 0}
-          />
-
-          <CollectionMoveForm
-            collectionId={
-              collection.id
-            }
-            orderedIds={orderedIds}
-            direction="down"
-            disabled={
-              index ===
-              totalCount - 1
-            }
-          />
-
-          <Link
-            href={manageCollectionHref}
-            className="inline-flex items-center justify-center rounded-full border border-cyan-500/30 bg-cyan-500/[0.06] px-3 py-1.5 text-xs font-semibold text-cyan-200 transition hover:border-cyan-400/60 hover:bg-cyan-500/10 hover:text-white"
-          >
-            Manage collection →
-          </Link>
-
-          {publicHref ? (
-            <Link
-              href={publicHref}
-              className="inline-flex items-center justify-center rounded-full border border-neutral-700 px-3 py-1.5 text-xs font-medium text-neutral-300 transition hover:border-indigo-400/50 hover:text-white"
-            >
-              Preview →
-            </Link>
-          ) : null}
-        </div>
-      </div>
-
-      <div className="grid min-w-0 gap-5 p-4 sm:p-5 lg:grid-cols-[minmax(0,1fr)_220px]">
-        <form
-          action={updateCollectionFormAction}
-          className="min-w-0 space-y-4"
-        >
-          <input
-            type="hidden"
-            name="collectionId"
-            value={collection.id}
-          />
-
-          <input
-            type="hidden"
-            name="sort_order"
-            value={
-              collection.sort_order
-            }
-          />
-
-          <input
-            type="hidden"
-            name="cover_image_url"
-            value={
-              collection.cover_image_url ??
-              ''
-            }
-          />
-
-          <CollectionFields
-            collection={collection}
-          />
-
-          <div className="rounded-2xl border border-neutral-800 bg-black/25 px-4 py-3">
-            <div className="flex min-w-0 flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-              <div className="min-w-0">
-                <p className="text-sm font-semibold text-white">
-                  Photos & videos
-                </p>
-
-                <p className="mt-1 text-xs leading-5 text-neutral-500">
-                  Upload and reorder carousel
-                  media from the collection
-                  manager. The first item is
-                  used as the cover.
-                </p>
-              </div>
-
-              <Link
-                href={manageCollectionHref}
-                className="inline-flex shrink-0 items-center justify-center rounded-full border border-cyan-500/30 bg-cyan-500/[0.05] px-4 py-2 text-xs font-semibold text-cyan-200 transition hover:border-cyan-400/60 hover:bg-cyan-500/10 hover:text-white"
-              >
-                Manage media →
-              </Link>
-            </div>
-          </div>
-
-          <div className="flex flex-wrap gap-2">
-            <button
-              type="submit"
-              className="inline-flex items-center justify-center rounded-full bg-cyan-400 px-4 py-2 text-sm font-semibold text-black transition hover:bg-cyan-300"
-            >
-              Save Changes
-            </button>
-
-            <Link
-              href={manageCollectionHref}
-              className="inline-flex items-center justify-center rounded-full border border-cyan-500/30 bg-cyan-500/[0.05] px-4 py-2 text-sm font-semibold text-cyan-200 transition hover:border-cyan-400/60 hover:bg-cyan-500/10 hover:text-white"
-            >
-              {venueCount > 0
-                ? `Manage ${venueCount.toLocaleString()} ${
-                    venueCount === 1
-                      ? 'venue'
-                      : 'venues'
-                  }`
-                : 'Add venues'}
-            </Link>
-          </div>
-        </form>
-
-        <aside className="min-w-0 space-y-3">
-          <VisibilityControl
-            collection={collection}
-          />
-
-          <FeaturedControl
-            collection={collection}
-          />
-
-          <DeleteCollectionControl
-            collection={collection}
-          />
-        </aside>
-      </div>
-    </article>
-  )
-}
-
-/* =========================================================
- * Shared collection fields
- * ======================================================= */
-
-function CollectionFields({
-  collection,
-}: {
-  collection?: CreatorCollectionRow
-}) {
-  return (
-    <>
-      <FormField
-        id={
-          collection
-            ? `${collection.id}-title`
-            : 'new-collection-title'
-        }
-        label="Title"
-        name="title"
-        required
-      >
-        <input
-          id={
-            collection
-              ? `${collection.id}-title`
-              : 'new-collection-title'
-          }
-          name="title"
-          type="text"
-          required
-          maxLength={160}
-          defaultValue={
-            collection?.title ?? ''
-          }
-          placeholder="Chicago Date Night"
-          className={inputClassName}
-        />
-      </FormField>
-
-      <FormField
-        id={
-          collection
-            ? `${collection.id}-description`
-            : 'new-collection-description'
-        }
-        label="Description"
-        name="description"
-      >
-        <textarea
-          id={
-            collection
-              ? `${collection.id}-description`
-              : 'new-collection-description'
-          }
-          name="description"
-          rows={4}
-          maxLength={1000}
-          defaultValue={
-            collection?.description ??
-            ''
-          }
-          placeholder="A concise explanation of what this collection contains."
-          className={`${inputClassName} resize-y leading-6`}
-        />
-      </FormField>
-
-      <div className="grid min-w-0 gap-4 sm:grid-cols-2">
-        <FormField
-          id={
-            collection
-              ? `${collection.id}-city`
-              : 'new-collection-city'
-          }
-          label="City"
-          name="city"
-        >
-          <select
-            id={
-              collection
-                ? `${collection.id}-city`
-                : 'new-collection-city'
-            }
-            name="city"
-            defaultValue={
-              normalizeCityKey(
-                collection?.city
-              )
-            }
-            className={inputClassName}
-          >
-            <option value="">
-              Select a city
-            </option>
-
-            {SUPPORTED_CITIES.map(
-              (city) => (
-                <option
-                  key={city.value}
-                  value={city.value}
-                >
-                  {city.label}
-                </option>
-              )
-            )}
-          </select>
-        </FormField>
-
-        <FormField
-          id={
-            collection
-              ? `${collection.id}-category`
-              : 'new-collection-category'
-          }
-          label="Category"
-          name="category"
-        >
-          <input
-            id={
-              collection
-                ? `${collection.id}-category`
-                : 'new-collection-category'
-            }
-            name="category"
-            type="text"
-            maxLength={120}
-            defaultValue={
-              collection?.category ??
-              ''
-            }
-            placeholder="Date Night"
-            className={inputClassName}
-          />
-        </FormField>
-      </div>
-
-      <div className="grid min-w-0 gap-3 sm:grid-cols-2">
-        <label className="flex cursor-pointer items-start gap-3 rounded-2xl border border-neutral-800 bg-black/30 p-3">
-          <input
-            type="radio"
-            name="visibility"
-            value="private"
-            defaultChecked={
-              !collection ||
-              collection.visibility ===
-                'private'
-            }
-            className="mt-0.5 h-4 w-4 accent-cyan-400"
-          />
-
-          <span className="min-w-0">
-            <span className="block text-sm font-semibold text-white">
-              Private
-            </span>
-
-            <span className="mt-1 block text-xs leading-5 text-neutral-500">
-              Visible only in your
-              collection manager.
-            </span>
-          </span>
-        </label>
-
-        <label className="flex cursor-pointer items-start gap-3 rounded-2xl border border-neutral-800 bg-black/30 p-3">
-          <input
-            type="radio"
-            name="visibility"
-            value="public"
-            defaultChecked={
-              collection?.visibility ===
-              'public'
-            }
-            className="mt-0.5 h-4 w-4 accent-cyan-400"
-          />
-
-          <span className="min-w-0">
-            <span className="block text-sm font-semibold text-white">
-              Public
-            </span>
-
-            <span className="mt-1 block text-xs leading-5 text-neutral-500">
-              Eligible to appear on your
-              creator profile.
-            </span>
-          </span>
-        </label>
-      </div>
-
-      <label className="flex cursor-pointer items-start gap-3 rounded-2xl border border-indigo-500/20 bg-indigo-500/[0.05] p-3">
-        <input
-          type="checkbox"
-          name="featured"
-          defaultChecked={
-            collection?.featured ??
-            false
-          }
-          className="mt-0.5 h-4 w-4 accent-indigo-400"
-        />
-
-        <span className="min-w-0">
-          <span className="block text-sm font-semibold text-white">
-            Feature this collection
-          </span>
-
-          <span className="mt-1 block text-xs leading-5 text-neutral-500">
-            Featured public collections
-            receive priority on your
-            creator profile.
-          </span>
-        </span>
-      </label>
-    </>
-  )
-}
-
-function FormField({
-  id,
-  label,
-  required = false,
-  children,
-}: {
-  id: string
-  label: string
-  name: string
-  required?: boolean
-  children: ReactNode
-}) {
-  return (
-    <div className="min-w-0">
-      <label
-        htmlFor={id}
-        className="text-sm font-medium text-neutral-200"
-      >
-        {label}
-
-        {required ? (
-          <span className="text-cyan-400">
-            {' '}
-            *
-          </span>
-        ) : null}
-      </label>
-
-      <div className="mt-2">
-        {children}
-      </div>
-    </div>
-  )
-}
-
-const inputClassName = [
-  'w-full min-w-0 rounded-xl border border-neutral-800 bg-black px-3 py-2.5 text-sm text-white outline-none transition',
-  'placeholder:text-neutral-700',
-  'focus:border-cyan-500 focus-visible:ring-2 focus-visible:ring-cyan-400/40',
-].join(' ')
-
-/* =========================================================
- * Visibility and featured controls
- * ======================================================= */
-
-function VisibilityControl({
-  collection,
-}: {
-  collection: CreatorCollectionRow
-}) {
-  const nextVisibility =
-    collection.visibility === 'public'
-      ? 'private'
-      : 'public'
-
-  return (
-    <form
-      action={
-        setCollectionVisibilityFormAction
-      }
-      className="rounded-2xl border border-neutral-800 bg-black/25 p-3"
-    >
-      <input
-        type="hidden"
-        name="collectionId"
-        value={collection.id}
-      />
-
-      <input
-        type="hidden"
-        name="visibility"
-        value={nextVisibility}
-      />
-
-      <p className="text-xs font-semibold uppercase tracking-[0.14em] text-neutral-500">
-        Visibility
-      </p>
-
-      <p className="mt-2 text-sm font-medium text-white">
-        Currently{' '}
-        {collection.visibility}
-      </p>
-
-      <button
-        type="submit"
-        className="mt-3 w-full rounded-full border border-neutral-700 px-3 py-2 text-xs font-semibold text-neutral-300 transition hover:border-cyan-400/50 hover:text-white"
-      >
-        Make {nextVisibility}
-      </button>
-    </form>
-  )
-}
-
-function FeaturedControl({
-  collection,
-}: {
-  collection: CreatorCollectionRow
-}) {
-  return (
-    <form
-      action={
-        setCollectionFeaturedFormAction
-      }
-      className="rounded-2xl border border-neutral-800 bg-black/25 p-3"
-    >
-      <input
-        type="hidden"
-        name="collectionId"
-        value={collection.id}
-      />
-
-      <input
-        type="hidden"
-        name="featured"
-        value={
-          collection.featured
-            ? 'false'
-            : 'true'
-        }
-      />
-
-      <p className="text-xs font-semibold uppercase tracking-[0.14em] text-neutral-500">
-        Featured
-      </p>
-
-      <p className="mt-2 text-sm font-medium text-white">
-        {collection.featured
-          ? 'Featured on profile'
-          : 'Not featured'}
-      </p>
-
-      <button
-        type="submit"
-        className="mt-3 w-full rounded-full border border-indigo-500/30 bg-indigo-500/[0.05] px-3 py-2 text-xs font-semibold text-indigo-200 transition hover:border-indigo-400/60 hover:bg-indigo-500/10 hover:text-white"
-      >
-        {collection.featured
-          ? 'Remove Feature'
-          : 'Feature Collection'}
-      </button>
-    </form>
-  )
-}
-
-/* =========================================================
- * Reordering
- * ======================================================= */
-
 function CollectionMoveForm({
   collectionId,
+  collectionTitle,
   orderedIds,
   direction,
   disabled,
 }: {
   collectionId: string
+  collectionTitle: string
   orderedIds: string[]
   direction: 'up' | 'down'
   disabled: boolean
@@ -1227,9 +455,9 @@ function CollectionMoveForm({
       <button
         type="submit"
         disabled={disabled}
-        aria-label={`Move collection ${direction}`}
+        aria-label={`Move ${collectionTitle} ${direction}`}
         title={`Move ${direction}`}
-        className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-neutral-800 bg-black/30 text-sm text-neutral-400 transition hover:border-neutral-600 hover:text-white disabled:cursor-not-allowed disabled:opacity-30"
+        className="inline-flex h-11 w-11 items-center justify-center rounded-full border border-neutral-800 bg-black/30 text-sm text-neutral-400 transition hover:border-neutral-600 hover:text-white disabled:cursor-not-allowed disabled:opacity-30"
       >
         {direction === 'up'
           ? '↑'
@@ -1237,256 +465,6 @@ function CollectionMoveForm({
       </button>
     </form>
   )
-}
-
-/* =========================================================
- * Delete
- * ======================================================= */
-
-function DeleteCollectionControl({
-  collection,
-}: {
-  collection: CreatorCollectionRow
-}) {
-  return (
-    <details className="rounded-2xl border border-red-900/50 bg-red-950/10">
-      <summary className="cursor-pointer list-none px-3 py-3 text-xs font-semibold text-red-300">
-        Delete collection
-      </summary>
-
-      <form
-        action={
-          deleteCollectionFormAction
-        }
-        className="border-t border-red-900/40 p-3"
-      >
-        <input
-          type="hidden"
-          name="collectionId"
-          value={collection.id}
-        />
-
-        <p className="text-xs leading-5 text-red-200/70">
-          This permanently deletes the
-          collection and its collection
-          items.
-        </p>
-
-        <label className="mt-3 flex items-start gap-2 text-xs text-red-200">
-          <input
-            type="checkbox"
-            name="confirmDelete"
-            value={collection.id}
-            required
-            className="mt-0.5 h-4 w-4 accent-red-500"
-          />
-
-          I understand this cannot be
-          undone.
-        </label>
-
-        <button
-          type="submit"
-          className="mt-3 w-full rounded-full bg-red-500 px-3 py-2 text-xs font-semibold text-white transition hover:bg-red-400"
-        >
-          Permanently Delete
-        </button>
-      </form>
-    </details>
-  )
-}
-
-/* =========================================================
- * Server form actions
- * ======================================================= */
-
-async function createCollectionFormAction(
-  formData: FormData
-): Promise<void> {
-  'use server'
-
-  const result =
-    await createCreatorCollectionAction({
-      title:
-        formData.get('title'),
-
-      description:
-        formData.get(
-          'description'
-        ),
-
-      cover_image_url:
-        null,
-
-      city:
-        formData.get('city'),
-
-      category:
-        formData.get('category'),
-
-      visibility:
-        formData.get('visibility'),
-
-      featured:
-        formData.get('featured') ===
-        'on',
-
-      sort_order:
-        formData.get(
-          'sort_order'
-        ),
-    })
-
-  redirectWithActionResult({
-    result,
-    successMessage:
-      'Collection created successfully.',
-  })
-}
-
-async function updateCollectionFormAction(
-  formData: FormData
-): Promise<void> {
-  'use server'
-
-  const result =
-    await updateCreatorCollectionAction({
-      collectionId:
-        formData.get(
-          'collectionId'
-        ),
-
-      title:
-        formData.get('title'),
-
-      description:
-        formData.get(
-          'description'
-        ),
-
-      cover_image_url:
-        formData.get(
-          'cover_image_url'
-        ),
-
-      city:
-        formData.get('city'),
-
-      category:
-        formData.get('category'),
-
-      visibility:
-        formData.get('visibility'),
-
-      featured:
-        formData.get('featured') ===
-        'on',
-
-      sort_order:
-        formData.get(
-          'sort_order'
-        ),
-    })
-
-  redirectWithActionResult({
-    result,
-    successMessage:
-      'Collection updated successfully.',
-  })
-}
-
-async function deleteCollectionFormAction(
-  formData: FormData
-): Promise<void> {
-  'use server'
-
-  const collectionId =
-    getFormString(
-      formData,
-      'collectionId'
-    )
-
-  const confirmation =
-    getFormString(
-      formData,
-      'confirmDelete'
-    )
-
-  if (
-    !collectionId ||
-    confirmation !== collectionId
-  ) {
-    redirectToCollections({
-      status: 'error',
-      message:
-        'Collection deletion was not confirmed.',
-    })
-  }
-
-  const result =
-    await deleteCreatorCollectionAction({
-      collectionId,
-    })
-
-  redirectWithActionResult({
-    result,
-    successMessage:
-      'Collection deleted successfully.',
-  })
-}
-
-async function setCollectionVisibilityFormAction(
-  formData: FormData
-): Promise<void> {
-  'use server'
-
-  const result =
-    await setCreatorCollectionVisibilityAction(
-      {
-        collectionId:
-          formData.get(
-            'collectionId'
-          ),
-
-        visibility:
-          formData.get(
-            'visibility'
-          ),
-      }
-    )
-
-  redirectWithActionResult({
-    result,
-    successMessage:
-      'Collection visibility updated.',
-  })
-}
-
-async function setCollectionFeaturedFormAction(
-  formData: FormData
-): Promise<void> {
-  'use server'
-
-  const result =
-    await setCreatorCollectionFeaturedAction(
-      {
-        collectionId:
-          formData.get(
-            'collectionId'
-          ),
-
-        featured:
-          formData.get(
-            'featured'
-          ) === 'true',
-      }
-    )
-
-  redirectWithActionResult({
-    result,
-    successMessage:
-      'Featured collection setting updated.',
-  })
 }
 
 async function moveCollectionFormAction(
@@ -1523,6 +501,7 @@ async function moveCollectionFormAction(
   ) {
     redirectToCollections({
       status: 'error',
+      reorder: true,
       message:
         'The requested collection move was invalid.',
     })
@@ -1546,6 +525,7 @@ async function moveCollectionFormAction(
   ) {
     redirectToCollections({
       status: 'error',
+      reorder: true,
       message:
         'The collection could not be moved in that direction.',
     })
@@ -1565,6 +545,7 @@ async function moveCollectionFormAction(
   if (!movedCollectionId) {
     redirectToCollections({
       status: 'error',
+      reorder: true,
       message:
         'The collection order could not be updated.',
     })
@@ -1586,14 +567,11 @@ async function moveCollectionFormAction(
 
   redirectWithActionResult({
     result,
+    reorder: true,
     successMessage:
       'Collection order updated.',
   })
 }
-
-/* =========================================================
- * Loader
- * ======================================================= */
 
 async function loadCreatorCollectionsPage(): Promise<
   CollectionsPageData | null
@@ -1642,6 +620,7 @@ async function loadCreatorCollectionsPage(): Promise<
         slug,
         description,
         cover_image_url,
+        cover_media_id,
         city,
         category,
         visibility,
@@ -1705,18 +684,26 @@ async function loadCreatorCollectionsPage(): Promise<
       user.id
     )
 
-  const venueCountsByCollectionId =
-    await loadCollectionVenueCounts({
-      supabase,
-      collections,
-      userId: user.id,
-    })
+  const [venueCountsByCollectionId, coverUrlsByCollectionId] =
+    await Promise.all([
+      loadCollectionVenueCounts({
+        supabase,
+        collections,
+        userId: user.id,
+      }),
+      loadCollectionCoverUrls({
+        supabase,
+        collections,
+        userId: user.id,
+      }),
+    ])
 
   return {
     userId: user.id,
     profile,
     collections,
     venueCountsByCollectionId,
+    coverUrlsByCollectionId,
   }
 }
 
@@ -1810,13 +797,106 @@ async function loadCollectionVenueCounts({
   return counts
 }
 
-/* =========================================================
- * Action redirect helpers
- * ======================================================= */
+async function loadCollectionCoverUrls({
+  supabase,
+  collections,
+  userId,
+}: {
+  supabase: SupabaseServerClient
+  collections: CreatorCollectionRow[]
+  userId: string
+}): Promise<Record<string, string | null>> {
+  const covers: Record<string, string | null> = {}
+
+  // Match the editor's explicit cover precedence.
+  for (const collection of collections) {
+    covers[collection.id] = collection.cover_media_id
+      ? null
+      : normalizeCoverUrl(collection.cover_image_url)
+  }
+
+  const selectedCollections =
+    collections.filter((collection) => collection.cover_media_id !== null)
+
+  if (selectedCollections.length === 0) return covers
+
+  const collectionById = new Map(
+    selectedCollections.map((collection) => [collection.id, collection] as const)
+  )
+
+  const { data, error } = await supabase
+    .from('creator_collection_media')
+    .select('id, collection_id, user_id, media_type, storage_path')
+    .eq('user_id', userId)
+    .eq('media_type', 'image')
+    .in('collection_id', selectedCollections.map((collection) => collection.id))
+    .in('id', selectedCollections.map((collection) => collection.cover_media_id!))
+
+  if (error) {
+    console.error('[creator collections page] Cover query failed:', { userId, error })
+    return covers
+  }
+
+  for (const media of data ?? []) {
+    const collection = collectionById.get(media.collection_id)
+
+    if (
+      !collection ||
+      collection.cover_media_id !== media.id ||
+      media.user_id !== userId ||
+      media.media_type !== 'image' ||
+      typeof media.storage_path !== 'string' ||
+      !media.storage_path ||
+      media.storage_path.includes('\\') ||
+      media.storage_path.split('/').some((part) => !part || part === '.' || part === '..')
+    ) {
+      continue
+    }
+
+    // Uses the same existing Storage bucket as CollectionMediaManager.
+    // No new public access or bucket policy is introduced.
+    const { data: storage } = supabase.storage
+      .from(CREATOR_COLLECTION_MEDIA_BUCKET)
+      .getPublicUrl(media.storage_path)
+
+    covers[collection.id] = normalizeCoverUrl(storage.publicUrl)
+  }
+
+  return covers
+}
+
+function normalizeCoverUrl(value: unknown): string | null {
+  if (typeof value !== 'string') return null
+
+  const normalized = value.trim()
+
+  if (!normalized || /[\u0000-\u001f\u007f\\]/.test(normalized)) {
+    return null
+  }
+
+  if (normalized.startsWith('/') && !normalized.startsWith('//')) {
+    return normalized
+  }
+
+  try {
+    const parsed = new URL(normalized)
+    if (
+      (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') ||
+      parsed.username ||
+      parsed.password
+    ) {
+      return null
+    }
+    return parsed.toString()
+  } catch {
+    return null
+  }
+}
 
 function redirectWithActionResult({
   result,
   successMessage,
+  reorder = false,
 }: {
   result:
     | {
@@ -1827,16 +907,19 @@ function redirectWithActionResult({
         error: string
       }
   successMessage: string
+  reorder?: boolean
 }): never {
   if (result.success) {
     redirectToCollections({
       status: 'success',
+      reorder,
       message: successMessage,
     })
   }
 
   redirectToCollections({
     status: 'error',
+    reorder,
     message:
       result.error,
   })
@@ -1845,9 +928,11 @@ function redirectWithActionResult({
 function redirectToCollections({
   status,
   message,
+  reorder = false,
 }: {
   status: 'success' | 'error'
   message: string
+  reorder?: boolean
 }): never {
   const query =
     new URLSearchParams({
@@ -1858,14 +943,12 @@ function redirectToCollections({
       ),
     })
 
+  if (reorder) query.set('reorder', '1')
+
   redirect(
     `/profile/creator/collections?${query.toString()}`
   )
 }
-
-/* =========================================================
- * Row normalization
- * ======================================================= */
 
 function normalizeProfileRow(
   value: unknown,
@@ -1995,6 +1078,9 @@ function normalizeCollectionRow(
         value.cover_image_url
       ),
 
+    cover_media_id:
+      normalizeNullableText(value.cover_media_id),
+
     city:
       normalizeNullableText(
         value.city
@@ -2044,27 +1130,6 @@ function compareCollections(
 
   return first.id.localeCompare(
     second.id
-  )
-}
-
-/* =========================================================
- * General helpers
- * ======================================================= */
-
-function getNextSortOrder(
-  collections: CreatorCollectionRow[]
-): number {
-  if (collections.length === 0) {
-    return 0
-  }
-
-  return (
-    Math.max(
-      ...collections.map(
-        (collection) =>
-          collection.sort_order
-      )
-    ) + 1
   )
 }
 

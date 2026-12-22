@@ -4,6 +4,12 @@ import { NextResponse } from 'next/server'
 
 import { createServerClient } from '@/lib/supabase/server'
 
+import {
+  INVITATION_CAMPAIGN_ROUTES,
+  INVITATION_CAMPAIGN_LIMITS,
+  INVITATION_CAMPAIGN_PATTERNS,
+} from '@/lib/invitation-campaigns/constants'
+
 export const dynamic = 'force-dynamic'
 export const revalidate = 0
 
@@ -21,6 +27,8 @@ const AUTH_ERROR_PATH = '/login'
  * /auth/callback?code=...&next=/events
  * /auth/callback?code=...&next=/welcome
  * /auth/callback?code=...&next=/auth/update-password
+ * /auth/callback?code=...&next=/invitations/continue
+ * /auth/callback?code=...&next=/invite/campaign/atlanta-tastemakers/continue
  */
 export async function GET(request: Request) {
   const requestUrl = new URL(request.url)
@@ -188,6 +196,47 @@ function redirectToAuthError({
     | 'session_missing'
   nextPath: string
 }) {
+  // Preserve the exact private or public invitation
+  // continuation, including failed password recovery.
+
+  const invitationContinuationPath =
+    resolveInvitationContinuationPath(
+      nextPath,
+      origin
+    )
+
+  if (
+    invitationContinuationPath
+  ) {
+    const invitationUrl =
+      new URL(
+        invitationContinuationPath,
+        origin
+      )
+
+    invitationUrl.searchParams.set(
+      'state',
+      'temporarily_unavailable'
+    )
+
+    return NextResponse.redirect(
+      invitationUrl,
+      {
+        status: 303,
+        headers: {
+          'Cache-Control':
+            'private, no-store, no-cache, must-revalidate',
+          Pragma: 'no-cache',
+          Expires: '0',
+          'Referrer-Policy':
+            'no-referrer',
+          'X-Robots-Tag':
+            'noindex, nofollow, noarchive, nosnippet',
+        },
+      }
+    )
+  }
+
   const loginUrl =
     new URL(
       AUTH_ERROR_PATH,
@@ -220,6 +269,98 @@ function redirectToAuthError({
       },
     }
   )
+}
+
+function resolveCanonicalInvitationContinuationPath(
+  value: string
+): string | null {
+  if (
+    value === '/invitations/continue'
+  ) {
+    return value
+  }
+
+  const segments =
+    value.split('/')
+
+  if (
+    segments.length !== 5
+  ) {
+    return null
+  }
+
+  const slug =
+    segments[3]
+
+  if (
+    !slug ||
+    slug.length >
+      INVITATION_CAMPAIGN_LIMITS.slug ||
+    !INVITATION_CAMPAIGN_PATTERNS.slug.test(
+      slug
+    )
+  ) {
+    return null
+  }
+
+  const canonicalPath =
+    INVITATION_CAMPAIGN_ROUTES.continue(
+      slug
+    )
+
+  return value === canonicalPath
+    ? canonicalPath
+    : null
+}
+
+function resolveInvitationContinuationPath(
+  nextPath: string,
+  origin: string
+): string | null {
+  const directContinuation =
+    resolveCanonicalInvitationContinuationPath(
+      nextPath
+    )
+
+  if (
+    directContinuation
+  ) {
+    return directContinuation
+  }
+
+  try {
+    const destination =
+      new URL(
+        nextPath,
+        origin
+      )
+
+    if (
+      destination.origin !== origin ||
+      destination.pathname !==
+        '/auth/update-password' ||
+      destination.hash
+    ) {
+      return null
+    }
+
+    const continuationValues =
+      destination.searchParams.getAll(
+        'next'
+      )
+
+    if (
+      continuationValues.length !== 1
+    ) {
+      return null
+    }
+
+    return resolveCanonicalInvitationContinuationPath(
+      continuationValues[0]
+    )
+  } catch {
+    return null
+  }
 }
 
 /* =========================================================

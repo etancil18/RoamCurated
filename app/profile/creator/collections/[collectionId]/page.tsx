@@ -1,50 +1,47 @@
+// app/profile/creator/collections/[collectionId]/page.tsx
 
-import type {
-  Metadata,
-} from 'next'
-import type {
-  ReactNode,
-} from 'react'
-import Link from 'next/link'
+import type { Metadata } from 'next'
+
 import {
   notFound,
   redirect,
 } from 'next/navigation'
 
-import CollectionItemList, {
-  type CollectionItemListItem,
-} from '@/components/profile/creator/collections/CollectionItemList'
-import CollectionItemPicker from '@/components/profile/creator/collections/CollectionItemPicker'
-import CollectionMediaManager from '@/components/profile/creator/collections/CollectionMediaManager'
+import { revalidatePath } from 'next/cache'
 
-import {
-  addCreatorCollectionItemsAction,
-  deleteCreatorCollectionAction,
-  removeCreatorCollectionItemAction,
-  reorderCreatorCollectionItemsAction,
-  searchCreatorCollectionVenuesAction,
-  setCreatorCollectionFeaturedAction,
-  setCreatorCollectionVisibilityAction,
-  updateCreatorCollectionAction,
-  type CollectionActionFailure,
+import { z } from 'zod'
+
+import CollectionEditorWorkspace from '@/components/profile/creator/collections/CollectionEditorWorkspace'
+
+import type {
+  CollectionItemListItem,
+} from '@/components/profile/creator/collections/CollectionItemList'
+
+import type {
+  UpdateCreatorCollectionResult,
 } from '../actions'
 
 import {
   suggestCreatorVenueAction,
 } from '../suggestVenueAction'
 
-import type {
-  CreatorCollectionMediaRecord,
+import {
+  getCreatorCollectionMediaPublicUrl,
+  type CreatorCollectionMediaRecord,
 } from '@/lib/creator/collectionMedia'
+
 import {
   createServerClient,
 } from '@/lib/supabase/server'
 
 import {
-  getCityLabel,
   normalizeCityKey,
-  SUPPORTED_CITIES,
+  isSupportedCityKey,
 } from '@/lib/cities/normalizeCity'
+
+import {
+  safelyRefreshCreatorReputation,
+} from '@/lib/reputation/safelyRefreshCreatorReputation'
 
 export const dynamic = 'force-dynamic'
 
@@ -88,12 +85,8 @@ type CreatorCollectionRow = {
   title: string
   slug: string
   description: string | null
-  cover_image_url:
-    | string
-    | null
-  cover_media_id:
-    | string
-    | null
+  cover_image_url: string | null
+  cover_media_id: string | null
   city: string | null
   category: string | null
   visibility:
@@ -114,7 +107,9 @@ type CreatorCollectionRow = {
 type CreatorCollectionPresentationRow = {
   id: string
   collection_id: string
-  source_type: 'venue' | 'venue_submission'
+  source_type:
+    | 'venue'
+    | 'venue_submission'
   source_id: string
   custom_title: string | null
   creator_note: string | null
@@ -130,9 +125,7 @@ type VenueRow = {
   city: string | null
   category: string | null
   description: string | null
-  cover_image_url:
-    | string
-    | null
+  cover_image_url: string | null
   created_at: string | null
 }
 
@@ -149,16 +142,26 @@ type CreatorVenueSubmissionRow = {
 
 type CollectionPageData = {
   profile: ProfileRow
+
   collection:
     CreatorCollectionRow
+
   media:
     CreatorCollectionMediaRecord[]
+
   selectedVenues:
     CollectionItemListItem[]
 }
 
 /* =========================================================
  * Page
+ *
+ * Authentication, ownership verification and authoritative
+ * data retrieval remain server-side.
+ *
+ * CollectionEditorWorkspace owns the interactive editing
+ * experience, including media, places, preview, publishing
+ * and secondary Collection management controls.
  * ======================================================= */
 
 export default async function CreatorCollectionPage({
@@ -230,1334 +233,1041 @@ export default async function CreatorCollectionPage({
           ?.message,
     })
 
-  const publicProfileHref =
-    profile.username
-      ? `/u/${encodeURIComponent(
-          profile.username
-        )}`
-      : null
-
-  const publicCollectionHref =
-    profile.username &&
-    collection.visibility ===
-      'public'
-      ? `/u/${encodeURIComponent(
-          profile.username
-        )}/collections/${encodeURIComponent(
-          collection.slug
-        )}`
-      : null
-
-  /**
-   * The picker only accepts canonical venues.id values.
-   *
-   * Suggested-place IDs are submission UUIDs and must
-   * never be included in the official venue picker.
-   */
-  const existingVenueIds =
-    selectedVenues
-      .filter(
-        (item) =>
-          item.item_type === 'venue'
-      )
-      .map(
-        (venue) =>
-          venue.item_id
-      )
-      .filter(
-        (
-          venueId
-        ): venueId is string =>
-          venueId !== null
-      )
+  const coverPreviewUrl =
+    resolveCollectionCoverPreview({
+      collection,
+      media,
+    })
 
   return (
     <main className="min-h-screen w-full overflow-x-clip bg-black px-4 pb-16 pt-[calc(4rem+env(safe-area-inset-top)+1rem)] text-white sm:px-6">
       <div className="mx-auto w-full min-w-0 max-w-4xl">
-        <CollectionPageHeader
-          collection={
+        <CollectionEditorWorkspace
+          key={collection.id}
+          initialCollection={
             collection
           }
-          publicProfileHref={
-            publicProfileHref
+          initialItems={
+            selectedVenues
           }
-          publicCollectionHref={
-            publicCollectionHref
+          initialMedia={
+            media
+          }
+          username={
+            profile.username
+          }
+          creatorModeEnabled={
+            profile.creator_mode_enabled ===
+            true
+          }
+          coverPreviewUrl={
+            coverPreviewUrl
+          }
+          initialFeedback={
+            feedback ?? undefined
+          }
+          saveDetailsAction={
+            saveCollectionDetailsAction
+          }
+          suggestPlaceAction={
+            suggestCreatorVenueAction
           }
         />
-
-        <div className="mt-6 space-y-5">
-          {feedback ? (
-            <ActionFeedback
-              status={
-                feedback.status
-              }
-              message={
-                feedback.message
-              }
-            />
-          ) : null}
-
-          {!profile.creator_mode_enabled ? (
-            <CreatorModeInactiveNotice />
-          ) : null}
-
-          {!profile.username ? (
-            <UsernameMissingNotice />
-          ) : null}
-
-          <CollectionStatusOverview
-            collection={
-              collection
-            }
-          />
-
-          <CollectionEditor
-            collection={
-              collection
-            }
-          />
-
-          <CollectionMediaManager
-            collectionId={
-              collection.id
-            }
-            initialMedia={
-              media
-            }
-            initialCoverMediaId={
-              collection.cover_media_id
-            }
-          />
-
-          <CollectionVenueManager
-            collection={
-              collection
-            }
-            selectedVenues={
-              selectedVenues
-            }
-            existingVenueIds={
-              existingVenueIds
-            }
-          />
-
-          <CollectionPublishingControls
-            collection={
-              collection
-            }
-          />
-
-          <CollectionDangerZone
-            collection={
-              collection
-            }
-          />
-        </div>
       </div>
     </main>
   )
 }
 
 /* =========================================================
- * Header
+ * Collection cover preview
+ *
+ * Explicit media-based covers are resolved only from
+ * the owner-scoped media records already loaded above.
+ *
+ * Legacy cover_image_url remains part of the Collection
+ * record and is handled by the workspace.
+ *
+ * No additional Storage access or publication permissions
+ * are established by resolving this presentation URL.
  * ======================================================= */
 
-function CollectionPageHeader({
+function resolveCollectionCoverPreview({
   collection,
-  publicProfileHref,
-  publicCollectionHref,
+  media,
 }: {
   collection:
     CreatorCollectionRow
-  publicProfileHref:
-    | string
-    | null
-  publicCollectionHref:
-    | string
-    | null
-}) {
-  return (
-    <header className="w-full min-w-0">
-      <nav
-        aria-label="Creator collection navigation"
-        className="flex flex-wrap gap-2"
-      >
-        <Link
-          href="/profile/creator/collections"
-          className="inline-flex items-center justify-center rounded-full border border-neutral-800 bg-neutral-950 px-4 py-2 text-sm font-medium text-neutral-300 transition hover:border-neutral-600 hover:bg-neutral-900 hover:text-white"
-        >
-          ← Collections
-        </Link>
 
-        <Link
-          href="/profile/creator"
-          className="inline-flex items-center justify-center rounded-full border border-neutral-800 bg-neutral-950 px-4 py-2 text-sm font-medium text-neutral-300 transition hover:border-neutral-600 hover:bg-neutral-900 hover:text-white"
-        >
-          Creator Settings
-        </Link>
-
-        {publicProfileHref ? (
-          <Link
-            href={
-              publicProfileHref
-            }
-            className="inline-flex items-center justify-center rounded-full border border-neutral-800 bg-neutral-950 px-4 py-2 text-sm font-medium text-neutral-300 transition hover:border-cyan-400/40 hover:text-white"
-          >
-            Public Profile
-          </Link>
-        ) : null}
-
-        {publicCollectionHref ? (
-          <Link
-            href={
-              publicCollectionHref
-            }
-            className="inline-flex items-center justify-center rounded-full border border-indigo-500/30 bg-indigo-500/10 px-4 py-2 text-sm font-semibold text-indigo-200 transition hover:border-indigo-400/60 hover:bg-indigo-500/20 hover:text-white"
-          >
-            Preview Collection →
-          </Link>
-        ) : null}
-      </nav>
-
-      <div className="mt-6 min-w-0">
-        <p className="text-xs font-semibold uppercase tracking-[0.26em] text-indigo-400">
-          Creator Collection
-        </p>
-
-        <h1 className="mt-2 break-words text-3xl font-semibold tracking-tight text-white sm:text-4xl">
-          {collection.title}
-        </h1>
-
-        <p className="mt-2 break-all text-sm text-neutral-600">
-          /{collection.slug}
-        </p>
-      </div>
-    </header>
-  )
-}
-
-/* =========================================================
- * Feedback
- * ======================================================= */
-
-function ActionFeedback({
-  status,
-  message,
-}: {
-  status:
-    | 'success'
-    | 'error'
-  message: string
-}) {
-  if (status === 'success') {
-    return (
-      <div
-        role="status"
-        className="rounded-2xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-3"
-      >
-        <p className="text-sm font-semibold text-emerald-200">
-          Collection updated
-        </p>
-
-        <p className="mt-1 break-words text-xs leading-5 text-emerald-300/80">
-          {message}
-        </p>
-      </div>
-    )
+  media:
+    CreatorCollectionMediaRecord[]
+}): string | null {
+  if (
+    !collection.cover_media_id
+  ) {
+    return null
   }
 
-  return (
-    <div
-      role="alert"
-      className="rounded-2xl border border-red-500/30 bg-red-500/10 px-4 py-3"
-    >
-      <p className="text-sm font-semibold text-red-200">
-        Collection update failed
-      </p>
-
-      <p className="mt-1 break-words text-xs leading-5 text-red-300/80">
-        {message}
-      </p>
-    </div>
-  )
-}
-
-/* =========================================================
- * Notices
- * ======================================================= */
-
-function CreatorModeInactiveNotice() {
-  return (
-    <section className="rounded-2xl border border-amber-500/25 bg-amber-500/[0.07] px-4 py-3">
-      <p className="text-sm font-semibold text-amber-200">
-        Creator Mode is inactive
-      </p>
-
-      <p className="mt-1 text-xs leading-5 text-amber-200/70">
-        You can continue editing
-        this collection, but it
-        will not appear through
-        the Creator Mode sections
-        of your public profile
-        until Creator Mode is
-        enabled.
-      </p>
-
-      <Link
-        href="/profile/creator"
-        className="mt-3 inline-flex text-xs font-semibold text-amber-200 underline decoration-amber-400/40 underline-offset-4 transition hover:text-white"
-      >
-        Manage Creator Mode
-      </Link>
-    </section>
-  )
-}
-
-function UsernameMissingNotice() {
-  return (
-    <section className="rounded-2xl border border-cyan-500/20 bg-cyan-500/[0.06] px-4 py-3">
-      <p className="text-sm font-semibold text-cyan-200">
-        Public collection URL
-        unavailable
-      </p>
-
-      <p className="mt-1 text-xs leading-5 text-cyan-200/70">
-        Add a username before
-        publishing and sharing
-        this collection through a
-        public URL.
-      </p>
-
-      <Link
-        href="/profile"
-        className="mt-3 inline-flex text-xs font-semibold text-cyan-200 underline decoration-cyan-400/40 underline-offset-4 transition hover:text-white"
-      >
-        Open Profile Settings
-      </Link>
-    </section>
-  )
-}
-
-/* =========================================================
- * Status overview
- * ======================================================= */
-
-function CollectionStatusOverview({
-  collection,
-}: {
-  collection:
-    CreatorCollectionRow
-}) {
-  return (
-    <section
-      aria-label="Collection status"
-      className="w-full min-w-0 rounded-[1.75rem] border border-neutral-800/90 bg-gradient-to-br from-neutral-950 to-black p-4 sm:p-5"
-    >
-      <div className="flex min-w-0 flex-col gap-5 sm:flex-row sm:items-start sm:justify-between">
-        <div className="min-w-0">
-          <div className="flex flex-wrap gap-2">
-            <VisibilityBadge
-              visibility={
-                collection.visibility
-              }
-            />
-
-            <FeaturedBadge
-              featured={
-                collection.featured
-              }
-            />
-          </div>
-        </div>
-
-        <dl className="grid shrink-0 grid-cols-2 gap-2">
-          <StatusMetric
-            label="Order"
-            value={
-              collection.sort_order +
-              1
-            }
-          />
-
-          <StatusMetric
-            label="Updated"
-            value={formatDate(
-              collection.updated_at
-            )}
-          />
-        </dl>
-      </div>
-    </section>
-  )
-}
-
-function VisibilityBadge({
-  visibility,
-}: {
-  visibility:
-    | 'public'
-    | 'private'
-}) {
-  const isPublic =
-    visibility === 'public'
-
-  return (
-    <span
-      className={[
-        'inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-xs font-semibold',
-        isPublic
-          ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300'
-          : 'border-neutral-700 bg-neutral-900 text-neutral-400',
-      ].join(' ')}
-    >
-      <span
-        aria-hidden="true"
-        className={[
-          'h-2 w-2 shrink-0 rounded-full',
-          isPublic
-            ? 'bg-emerald-400'
-            : 'bg-neutral-600',
-        ].join(' ')}
-      />
-
-      {isPublic
-        ? 'Public'
-        : 'Private'}
-    </span>
-  )
-}
-
-function FeaturedBadge({
-  featured,
-}: {
-  featured: boolean
-}) {
-  return (
-    <span
-      className={[
-        'inline-flex items-center rounded-full border px-3 py-1.5 text-xs font-semibold',
-        featured
-          ? 'border-indigo-500/30 bg-indigo-500/10 text-indigo-300'
-          : 'border-neutral-800 bg-black/30 text-neutral-600',
-      ].join(' ')}
-    >
-      {featured
-        ? 'Featured'
-        : 'Not featured'}
-    </span>
-  )
-}
-
-function StatusMetric({
-  label,
-  value,
-}: {
-  label: string
-  value:
-    | number
-    | string
-}) {
-  return (
-    <div className="min-w-[92px] rounded-2xl border border-neutral-800 bg-black/30 px-3 py-3 text-center">
-      <dd className="break-words text-sm font-semibold text-white">
-        {typeof value ===
-        'number'
-          ? value.toLocaleString()
-          : value}
-      </dd>
-
-      <dt className="mt-1 text-[10px] font-semibold uppercase tracking-[0.14em] text-neutral-600">
-        {label}
-      </dt>
-    </div>
-  )
-}
-
-/* =========================================================
- * Main editor
- * ======================================================= */
-
-function CollectionEditor({
-  collection,
-}: {
-  collection:
-    CreatorCollectionRow
-}) {
-  return (
-    <section
-      aria-labelledby="collection-editor-title"
-      className="w-full min-w-0 overflow-hidden rounded-[1.75rem] border border-neutral-800/90 bg-neutral-950/75 shadow-2xl shadow-black/20"
-    >
-      <form
-        action={
-          updateCollectionFormAction
-        }
-        className="min-w-0"
-      >
-        <input
-          type="hidden"
-          name="collectionId"
-          value={collection.id}
-        />
-
-        <input
-          type="hidden"
-          name="sort_order"
-          value={
-            collection.sort_order
-          }
-        />
-
-        <div className="grid min-w-0 gap-6 p-4 sm:p-5 lg:grid-cols-[minmax(0,1.65fr)_minmax(280px,0.75fr)] lg:gap-8">
-          <div className="min-w-0">
-            <div className="mb-5">
-              <p
-                id="collection-editor-title"
-                className="text-xs font-semibold uppercase tracking-[0.16em] text-neutral-600"
-              >
-                Collection details
-              </p>
-
-              <p className="mt-1 text-sm leading-6 text-neutral-500">
-                How this collection
-                appears to people
-                exploring your profile.
-              </p>
-            </div>
-
-            <div className="min-w-0 space-y-5">
-              <FormField
-                id="collection-title"
-                label="Title"
-                required
-              >
-                <input
-                  id="collection-title"
-                  name="title"
-                  type="text"
-                  required
-                  maxLength={160}
-                  defaultValue={
-                    collection.title
-                  }
-                  className={
-                    inputClassName
-                  }
-                />
-              </FormField>
-
-              <FormField
-                id="collection-description"
-                label="Description"
-              >
-                <textarea
-                  id="collection-description"
-                  name="description"
-                  rows={5}
-                  maxLength={1000}
-                  defaultValue={
-                    collection.description ??
-                    ''
-                  }
-                  className={`${inputClassName} resize-y leading-6`}
-                />
-              </FormField>
-
-              <div className="grid min-w-0 gap-4 sm:grid-cols-2">
-                <FormField
-                  id="collection-city"
-                  label="City"
-                >
-                  <select
-                    id="collection-city"
-                    name="city"
-                    defaultValue={
-                      normalizeCityKey(
-                        collection.city
-                      )
-                    }
-                    className={
-                      inputClassName
-                    }
-                  >
-                    <option value="">
-                      Select a city
-                    </option>
-
-                    {SUPPORTED_CITIES.map(
-                      (city) => (
-                        <option
-                          key={
-                            city.value
-                          }
-                          value={
-                            city.value
-                          }
-                        >
-                          {city.label}
-                        </option>
-                      )
-                    )}
-                  </select>
-                </FormField>
-
-                <FormField
-                  id="collection-category"
-                  label="Category"
-                >
-                  <input
-                    id="collection-category"
-                    name="category"
-                    type="text"
-                    maxLength={120}
-                    defaultValue={
-                      collection.category ??
-                      ''
-                  }
-                  className={
-                    inputClassName
-                  }
-                />
-                </FormField>
-              </div>
-            </div>
-          </div>
-
-          <aside className="min-w-0 border-t border-neutral-800/80 pt-6 lg:border-l lg:border-t-0 lg:pl-8 lg:pt-0">
-            <div className="mb-5">
-              <p className="text-xs font-semibold uppercase tracking-[0.16em] text-neutral-600">
-                Collection settings
-              </p>
-
-              <p className="mt-1 text-sm leading-6 text-neutral-500">
-                Control where this
-                collection appears.
-              </p>
-            </div>
-
-            <div className="min-w-0 space-y-5">
-              <VisibilityFields
-                collection={
-                  collection
-                }
-              />
-
-              <FeaturedField
-                collection={
-                  collection
-                }
-              />
-            </div>
-          </aside>
-        </div>
-
-        <div className="border-t border-neutral-800/80 px-4 py-4 sm:px-5">
-          <div className="flex flex-wrap gap-3">
-            <button
-              type="submit"
-              className="inline-flex items-center justify-center rounded-full bg-cyan-400 px-5 py-2.5 text-sm font-semibold text-black transition hover:bg-cyan-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-300 focus-visible:ring-offset-2 focus-visible:ring-neutral-950"
-            >
-              Save Changes
-            </button>
-
-            <Link
-              href="/profile/creator/collections"
-              className="inline-flex items-center justify-center rounded-full border border-neutral-800 bg-black/30 px-5 py-2.5 text-sm font-medium text-neutral-300 transition hover:border-neutral-600 hover:bg-neutral-900 hover:text-white"
-            >
-              Cancel
-            </Link>
-          </div>
-        </div>
-      </form>
-    </section>
-  )
-}
-
-function VisibilityFields({
-  collection,
-}: {
-  collection:
-    CreatorCollectionRow
-}) {
-  return (
-    <fieldset className="min-w-0">
-      <legend className="text-sm font-medium text-neutral-200">
-        Visibility
-      </legend>
-
-      <div className="mt-3 grid min-w-0 gap-3">
-        <label className="flex cursor-pointer items-start gap-3 rounded-2xl border border-neutral-800 bg-black/30 p-4 transition hover:border-neutral-600">
-          <input
-            type="radio"
-            name="visibility"
-            value="private"
-            defaultChecked={
-              collection.visibility ===
-              'private'
-            }
-            className="mt-0.5 h-4 w-4 shrink-0 accent-cyan-400"
-          />
-
-          <span className="min-w-0">
-            <span className="block text-sm font-semibold text-white">
-              Private
-            </span>
-
-            <span className="mt-1 block text-xs leading-5 text-neutral-500">
-              Visible only inside
-              your creator collection
-              manager.
-            </span>
-          </span>
-        </label>
-
-        <label className="flex cursor-pointer items-start gap-3 rounded-2xl border border-neutral-800 bg-black/30 p-4 transition hover:border-indigo-500/40">
-          <input
-            type="radio"
-            name="visibility"
-            value="public"
-            defaultChecked={
-              collection.visibility ===
-              'public'
-            }
-            className="mt-0.5 h-4 w-4 shrink-0 accent-indigo-400"
-          />
-
-          <span className="min-w-0">
-            <span className="block text-sm font-semibold text-white">
-              Public
-            </span>
-
-            <span className="mt-1 block text-xs leading-5 text-neutral-500">
-              Eligible for public
-              profile and collection
-              routes.
-            </span>
-          </span>
-        </label>
-      </div>
-    </fieldset>
-  )
-}
-
-function FeaturedField({
-  collection,
-}: {
-  collection:
-    CreatorCollectionRow
-}) {
-  return (
-    <label className="flex cursor-pointer items-start gap-3 rounded-2xl border border-indigo-500/20 bg-indigo-500/[0.05] p-4">
-      <input
-        type="checkbox"
-        name="featured"
-        defaultChecked={
-          collection.featured
-        }
-        className="mt-0.5 h-4 w-4 shrink-0 accent-indigo-400"
-      />
-
-      <span className="min-w-0">
-        <span className="block text-sm font-semibold text-white">
-          Feature this collection
-        </span>
-
-        <span className="mt-1 block text-xs leading-5 text-neutral-500">
-          Featured public
-          collections receive
-          priority on the creator
-          profile. Private
-          collections remain hidden
-          even when featured.
-        </span>
-      </span>
-    </label>
-  )
-}
-
-/* =========================================================
- * Focused venue manager
- * ======================================================= */
-
-function CollectionVenueManager({
-  collection,
-  selectedVenues,
-  existingVenueIds,
-}: {
-  collection:
-    CreatorCollectionRow
-  selectedVenues:
-    CollectionItemListItem[]
-  existingVenueIds: string[]
-}) {
-  return (
-    <section
-      aria-labelledby="collection-venues-title"
-      className="w-full min-w-0 overflow-hidden rounded-[1.75rem] border border-cyan-500/20 bg-neutral-950/75"
-    >
-      <div className="border-b border-neutral-800/80 px-4 py-4 sm:px-5">
-        <p className="text-xs font-semibold uppercase tracking-[0.2em] text-cyan-400">
-          Collection places
-        </p>
-
-        <div className="mt-1 flex min-w-0 flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
-          <div className="min-w-0">
-            <h2
-              id="collection-venues-title"
-              className="text-lg font-semibold text-white"
-            >
-              Build this collection
-              with places
-            </h2>
-
-            <p className="mt-1 max-w-2xl text-xs leading-5 text-neutral-500">
-              {collection.city
-                ? `Add places in ${
-                    getCityLabel(
-                      collection.city
-                    ) ??
-                    collection.city
-                  }. Official Roam venues link to their venue profiles; creator-suggested places appear as editorial recommendations.`
-                : 'Save a city on this collection before adding places.'}
-            </p>
-          </div>
-
-          <span className="w-fit shrink-0 rounded-full border border-neutral-800 bg-black/30 px-3 py-1.5 text-xs font-medium text-neutral-400">
-            {selectedVenues.length.toLocaleString()}{' '}
-            {selectedVenues.length === 1
-              ? 'place'
-              : 'places'}
-          </span>
-        </div>
-      </div>
-
-      <div className="space-y-6 p-4 sm:p-5">
-        <CollectionItemList
-          collectionId={
-            collection.id
-          }
-          initialItems={
-            selectedVenues
-          }
-          removeItemAction={
-            removeCreatorCollectionItemAction
-          }
-          reorderItemsAction={
-            reorderCreatorCollectionItemsAction
-          }
-          showHeading
-        />
-
-        {collection.city ? (
-          <div className="border-t border-neutral-800/80 pt-6">
-            <CollectionItemPicker
-              collectionId={
-                collection.id
-              }
-              existingItemIds={
-                existingVenueIds
-              }
-              addItemsAction={
-                addCreatorCollectionItemsAction
-              }
-              searchItemsAction={
-                searchCreatorCollectionVenuesAction
-              }
-              initialType="venue"
-              selectionLimit={25}
-              suggestionCity={
-                collection.city
-              }
-              suggestPlaceAction={
-                suggestCreatorVenueAction
-              }
-            />
-          </div>
-        ) : (
-          <div className="rounded-2xl border border-amber-500/20 bg-amber-500/[0.06] px-4 py-4">
-            <p className="text-sm font-semibold text-amber-200">
-              Collection city
-              required
-            </p>
-
-            <p className="mt-1 text-xs leading-5 text-amber-200/70">
-              Enter a city in the
-              collection editor and
-              save your changes.
-              Matching venues will
-              then appear here.
-            </p>
-          </div>
-        )}
-      </div>
-    </section>
-  )
-}
-
-/* =========================================================
- * Publishing controls
- * ======================================================= */
-
-function CollectionPublishingControls({
-  collection,
-}: {
-  collection:
-    CreatorCollectionRow
-}) {
-  const nextVisibility =
-    collection.visibility ===
-      'public'
-      ? 'private'
-      : 'public'
-
-  return (
-    <section
-      aria-labelledby="collection-publishing-title"
-      className="w-full min-w-0 rounded-[1.75rem] border border-neutral-800/90 bg-neutral-950/75 p-4 sm:p-5"
-    >
-      <p className="text-xs font-semibold uppercase tracking-[0.2em] text-neutral-500">
-        Quick controls
-      </p>
-
-      <h2
-        id="collection-publishing-title"
-        className="mt-1 text-lg font-semibold text-white"
-      >
-        Publishing and placement
-      </h2>
-
-      <div className="mt-4 grid min-w-0 gap-4 sm:grid-cols-2">
-        <form
-          action={
-            setVisibilityFormAction
-          }
-          className="rounded-2xl border border-neutral-800 bg-black/30 p-4"
-        >
-          <input
-            type="hidden"
-            name="collectionId"
-            value={collection.id}
-          />
-
-          <input
-            type="hidden"
-            name="visibility"
-            value={nextVisibility}
-          />
-
-          <p className="text-xs font-semibold uppercase tracking-[0.14em] text-neutral-500">
-            Visibility
-          </p>
-
-          <p className="mt-2 text-sm font-semibold text-white">
-            Currently{' '}
-            {collection.visibility}
-          </p>
-
-          <button
-            type="submit"
-            className="mt-4 inline-flex w-full items-center justify-center rounded-full border border-cyan-500/30 bg-cyan-500/[0.06] px-4 py-2.5 text-sm font-semibold text-cyan-200 transition hover:border-cyan-400/60 hover:bg-cyan-500/10 hover:text-white"
-          >
-            Make {nextVisibility}
-          </button>
-        </form>
-
-        <form
-          action={
-            setFeaturedFormAction
-          }
-          className="rounded-2xl border border-neutral-800 bg-black/30 p-4"
-        >
-          <input
-            type="hidden"
-            name="collectionId"
-            value={collection.id}
-          />
-
-          <input
-            type="hidden"
-            name="featured"
-            value={
-              collection.featured
-                ? 'false'
-                : 'true'
-            }
-          />
-
-          <p className="text-xs font-semibold uppercase tracking-[0.14em] text-neutral-500">
-            Featured placement
-          </p>
-
-          <p className="mt-2 text-sm font-semibold text-white">
-            {collection.featured
-              ? 'Featured'
-              : 'Not featured'}
-          </p>
-
-          <button
-            type="submit"
-            className="mt-4 inline-flex w-full items-center justify-center rounded-full border border-indigo-500/30 bg-indigo-500/[0.06] px-4 py-2.5 text-sm font-semibold text-indigo-200 transition hover:border-indigo-400/60 hover:bg-indigo-500/10 hover:text-white"
-          >
-            {collection.featured
-              ? 'Remove Feature'
-              : 'Feature Collection'}
-          </button>
-        </form>
-      </div>
-    </section>
-  )
-}
-
-/* =========================================================
- * Danger zone
- * ======================================================= */
-
-function CollectionDangerZone({
-  collection,
-}: {
-  collection:
-    CreatorCollectionRow
-}) {
-  return (
-    <section
-      aria-labelledby="collection-danger-title"
-      className="w-full min-w-0 rounded-[1.75rem] border border-red-900/50 bg-red-950/10 p-4 sm:p-5"
-    >
-      <p className="text-xs font-semibold uppercase tracking-[0.2em] text-red-400">
-        Danger zone
-      </p>
-
-      <h2
-        id="collection-danger-title"
-        className="mt-1 text-lg font-semibold text-white"
-      >
-        Delete collection
-      </h2>
-
-      <p className="mt-2 max-w-2xl text-sm leading-6 text-red-200/60">
-        Deleting this collection
-        is permanent. Associated
-        collection items may also
-        be removed by database
-        cascade rules.
-      </p>
-
-      <details className="mt-4 rounded-2xl border border-red-900/50 bg-black/20">
-        <summary className="cursor-pointer list-none px-4 py-3 text-sm font-semibold text-red-300">
-          Permanently delete this
-          collection
-        </summary>
-
-        <form
-          action={
-            deleteCollectionFormAction
-          }
-          className="border-t border-red-900/40 p-4"
-        >
-          <input
-            type="hidden"
-            name="collectionId"
-            value={collection.id}
-          />
-
-          <p className="text-xs leading-5 text-red-200/70">
-            Confirm deletion of{' '}
-            <strong className="font-semibold text-red-200">
-              {collection.title}
-            </strong>
-            .
-          </p>
-
-          <label className="mt-4 flex items-start gap-3 rounded-xl border border-red-900/40 bg-red-950/20 p-3 text-xs leading-5 text-red-200">
-            <input
-              type="checkbox"
-              name="confirmDelete"
-              value={collection.id}
-              required
-              className="mt-0.5 h-4 w-4 shrink-0 accent-red-500"
-            />
-
-            <span>
-              I understand this
-              action cannot be
-              undone.
-            </span>
-          </label>
-
-          <button
-            type="submit"
-            className="mt-4 inline-flex items-center justify-center rounded-full bg-red-500 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-red-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-300 focus-visible:ring-offset-2 focus-visible:ring-offset-black"
-          >
-            Permanently Delete
-          </button>
-        </form>
-      </details>
-    </section>
-  )
-}
-
-/* =========================================================
- * Form field
- * ======================================================= */
-
-function FormField({
-  id,
-  label,
-  required = false,
-  description,
-  children,
-}: {
-  id: string
-  label: string
-  required?: boolean
-  description?: string
-  children: ReactNode
-}) {
-  return (
-    <div className="min-w-0">
-      <label
-        htmlFor={id}
-        className="text-sm font-medium text-neutral-200"
-      >
-        {label}
-
-        {required ? (
-          <span className="text-cyan-400">
-            {' '}
-            *
-          </span>
-        ) : null}
-      </label>
-
-      <div className="mt-2">
-        {children}
-      </div>
-
-      {description ? (
-        <p className="mt-1.5 text-xs leading-5 text-neutral-600">
-          {description}
-        </p>
-      ) : null}
-    </div>
-  )
-}
-
-const inputClassName = [
-  'w-full min-w-0 rounded-xl border border-neutral-800 bg-black px-3 py-2.5 text-sm text-white outline-none transition',
-  'placeholder:text-neutral-700',
-  'focus:border-cyan-500 focus-visible:ring-2 focus-visible:ring-cyan-400/40',
-].join(' ')
-
-/* =========================================================
- * Server form actions
- * ======================================================= */
-
-async function updateCollectionFormAction(
-  formData: FormData
-): Promise<void> {
-  'use server'
-
-  const collectionId =
-    getRequiredFormString(
-      formData,
-      'collectionId'
-    )
-
-  if (!collectionId) {
-    redirectToCollectionsManager({
-      status: 'error',
-      message:
-        'The collection identifier was missing.',
-    })
-  }
-
-  const result =
-    await updateCreatorCollectionAction({
-      collectionId,
-
-      title:
-        formData.get('title'),
-
-      description:
-        formData.get(
-          'description'
-        ),
-
-      cover_image_url:
-        formData.get(
-          'cover_image_url'
-        ),
-
-      city:
-        formData.get('city'),
-
-      category:
-        formData.get(
-          'category'
-        ),
-
-      visibility:
-        formData.get(
-          'visibility'
-        ),
-
-      featured:
-        formData.get(
-          'featured'
-        ) === 'on',
-
-      sort_order:
-        formData.get(
-          'sort_order'
-        ),
-    })
-
-  redirectWithCollectionResult({
-    collectionId,
-    result,
-    successMessage:
-      'Collection details saved successfully.',
-  })
-}
-
-async function setVisibilityFormAction(
-  formData: FormData
-): Promise<void> {
-  'use server'
-
-  const collectionId =
-    getRequiredFormString(
-      formData,
-      'collectionId'
-    )
-
-  if (!collectionId) {
-    redirectToCollectionsManager({
-      status: 'error',
-      message:
-        'The collection identifier was missing.',
-    })
-  }
-
-  const result =
-    await setCreatorCollectionVisibilityAction(
-      {
-        collectionId,
-
-        visibility:
-          formData.get(
-            'visibility'
-          ),
-      }
-    )
-
-  redirectWithCollectionResult({
-    collectionId,
-    result,
-    successMessage:
-      'Collection visibility updated successfully.',
-  })
-}
-
-async function setFeaturedFormAction(
-  formData: FormData
-): Promise<void> {
-  'use server'
-
-  const collectionId =
-    getRequiredFormString(
-      formData,
-      'collectionId'
-    )
-
-  if (!collectionId) {
-    redirectToCollectionsManager({
-      status: 'error',
-      message:
-        'The collection identifier was missing.',
-    })
-  }
-
-  const result =
-    await setCreatorCollectionFeaturedAction(
-      {
-        collectionId,
-
-        featured:
-          formData.get(
-            'featured'
-          ) === 'true',
-      }
-    )
-
-  redirectWithCollectionResult({
-    collectionId,
-    result,
-    successMessage:
-      'Featured collection setting updated successfully.',
-  })
-}
-
-async function deleteCollectionFormAction(
-  formData: FormData
-): Promise<void> {
-  'use server'
-
-  const collectionId =
-    getRequiredFormString(
-      formData,
-      'collectionId'
-    )
-
-  const confirmation =
-    getRequiredFormString(
-      formData,
-      'confirmDelete'
+  const coverMedia =
+    media.find(
+      (item) =>
+        item.id ===
+          collection.cover_media_id &&
+        item.collection_id ===
+          collection.id &&
+        item.user_id ===
+          collection.user_id &&
+        item.media_type ===
+          'image'
     )
 
   if (
-    !collectionId ||
-    confirmation !==
-      collectionId
+    !coverMedia
   ) {
-    if (collectionId) {
-      redirectToCollection({
+    return null
+  }
+
+  const supabaseUrl =
+    process.env
+      .NEXT_PUBLIC_SUPABASE_URL
+
+  if (!supabaseUrl) {
+    return null
+  }
+
+  return getCreatorCollectionMediaPublicUrl({
+    supabaseUrl,
+
+    storagePath:
+      coverMedia.storage_path,
+  })
+}
+
+/* =========================================================
+ * Details-only editing
+ *
+ * The shared Collection workspace separates creative
+ * editing from visibility and featured placement.
+ *
+ * This action cannot change:
+ *
+ *   - Collection ownership
+ *   - Collection slug
+ *   - Publication visibility
+ *   - Featured placement
+ *   - Collection sort order
+ *   - Explicit media cover selection
+ *
+ * Existing publication, featured, deletion, media and
+ * venue actions remain authoritative for those mutations.
+ * ======================================================= */
+
+const collectionDetailsExpectedSchema =
+  z.object({
+    title:
+      z.string(),
+
+    description:
+      z.string().nullable(),
+
+    cover_image_url:
+      z.string().nullable(),
+
+    city:
+      z.string().nullable(),
+
+    category:
+      z.string().nullable(),
+  }).strict()
+
+const collectionDetailsValuesSchema =
+  z.object({
+    title:
+      z.string()
+        .transform(
+          (value) =>
+            value
+              .trim()
+              .replace(/\s+/g, ' ')
+        )
+        .pipe(
+          z.string()
+            .min(
+              1,
+              'Collection title is required.'
+            )
+            .max(
+              160,
+              'Collection title must be 160 characters or fewer.'
+            )
+        ),
+
+    description:
+      createNullableCollectionDetailsSchema(
+        1_000,
+        'Description'
+      ),
+
+    cover_image_url:
+      createNullableCollectionDetailsSchema(
+        2_048,
+        'Cover image URL'
+      ),
+
+    city:
+      createNullableCollectionDetailsSchema(
+        160,
+        'City'
+      ),
+
+    category:
+      createNullableCollectionDetailsSchema(
+        120,
+        'Category'
+      ),
+  }).strict()
+
+const saveCollectionDetailsSchema =
+  z.object({
+    collectionId:
+      z.string()
+        .trim()
+        .uuid(
+          'Collection ID is invalid.'
+        ),
+
+    expected:
+      collectionDetailsExpectedSchema,
+
+    values:
+      collectionDetailsValuesSchema,
+  }).strict()
+
+function createNullableCollectionDetailsSchema(
+  maximumLength: number,
+  fieldLabel: string
+) {
+  return z
+    .string()
+    .nullable()
+    .transform(
+      (value) =>
+        normalizeNullableText(
+          value
+        )
+    )
+    .pipe(
+      z.string()
+        .max(
+          maximumLength,
+          `${fieldLabel} must be ${maximumLength} characters or fewer.`
+        )
+        .nullable()
+    )
+}
+
+/* =========================================================
+ * Authoritative Collection projection
+ * ======================================================= */
+
+const COLLECTION_DETAILS_SELECT = `
+  id,
+  user_id,
+  title,
+  slug,
+  description,
+  cover_image_url,
+  cover_media_id,
+  city,
+  category,
+  visibility,
+  featured,
+  sort_order,
+  created_at,
+  updated_at
+`
+
+/* =========================================================
+ * Details-only server action
+ * ======================================================= */
+
+async function saveCollectionDetailsAction(
+  input: unknown
+): Promise<UpdateCreatorCollectionResult> {
+  'use server'
+
+  const parsed =
+    saveCollectionDetailsSchema.safeParse(
+      input
+    )
+
+  if (
+    !parsed.success
+  ) {
+    return {
+      success: false,
+      error:
+        parsed.error.issues[0]?.message ??
+        'One or more collection fields are invalid.',
+    }
+  }
+
+  const {
+    collectionId,
+    expected,
+    values,
+  } = parsed.data
+
+  const city =
+    normalizeDetailsCity(
+      values.city
+    )
+
+  if (
+    city &&
+    !isSupportedCityKey(
+      city
+    )
+  ) {
+    return {
+      success: false,
+      error:
+        'Select a supported city.',
+      fieldErrors: {
+        city: [
+          'Select a supported city.',
+        ],
+      },
+    }
+  }
+
+  const supabase =
+    await createServerClient()
+
+  const {
+    data: {
+      user,
+    },
+    error:
+      authError,
+  } =
+    await supabase.auth.getUser()
+
+  if (
+    authError ||
+    !user
+  ) {
+    return {
+      success: false,
+      error:
+        'You must be signed in to edit this collection.',
+    }
+  }
+
+  /*
+   * Revalidate ownership on every invocation.
+   *
+   * The client-provided Collection identifier and expected
+   * details do not establish authorization.
+   */
+  const existingResult =
+    await supabase
+      .from(
+        'creator_collections'
+      )
+      .select(
+        COLLECTION_DETAILS_SELECT
+      )
+      .eq(
+        'id',
+        collectionId
+      )
+      .eq(
+        'user_id',
+        user.id
+      )
+      .maybeSingle()
+
+  if (
+    existingResult.error
+  ) {
+    console.error(
+      '[creator collection page] Details ownership query failed:',
+      {
         collectionId,
-        status: 'error',
-        message:
-          'Collection deletion was not confirmed.',
+        error:
+          existingResult.error,
+      }
+    )
+
+    return {
+      success: false,
+      error:
+        'The collection could not be loaded. Please try again.',
+    }
+  }
+
+  if (
+    !existingResult.data
+  ) {
+    return {
+      success: false,
+      error:
+        'The collection was not found or you no longer have permission to edit it.',
+    }
+  }
+
+  const existing =
+    normalizeCollectionRow(
+      existingResult.data,
+      user.id,
+      collectionId
+    )
+
+  if (
+    !existing
+  ) {
+    return {
+      success: false,
+      error:
+        'The current collection could not be verified. Refresh the page and try again.',
+    }
+  }
+
+  /*
+   * Reject stale details rather than overwriting another
+   * editor's changes.
+   *
+   * Visibility, featured placement and explicit media cover
+   * selection are deliberately excluded from this comparison.
+   * Those properties belong to independent mutation paths.
+   */
+  if (
+    normalizeRequiredText(
+      expected.title
+    ) !==
+      existing.title ||
+
+    normalizeNullableText(
+      expected.description
+    ) !==
+      existing.description ||
+
+    normalizeNullableText(
+      expected.cover_image_url
+    ) !==
+      existing.cover_image_url ||
+
+    normalizeDetailsCity(
+      expected.city
+    ) !==
+      normalizeDetailsCity(
+        existing.city
+      ) ||
+
+    normalizeNullableText(
+      expected.category
+    ) !==
+      existing.category
+  ) {
+    return {
+      success: false,
+      error:
+        'This collection changed while you were editing. Refresh the page before saving again.',
+    }
+  }
+
+  /*
+   * Retain an unchanged legacy cover URL without forcing
+   * unrelated details edits to replace it.
+   *
+   * New or changed URLs must pass the existing public-image
+   * URL restrictions.
+   */
+  let coverImageUrl =
+    existingResult.data
+      .cover_image_url
+
+  if (
+    values.cover_image_url !==
+    existing.cover_image_url
+  ) {
+    if (
+      values.cover_image_url ===
+      null
+    ) {
+      coverImageUrl =
+        null
+    } else {
+      const validation =
+        validateDetailsCoverImageUrl(
+          values.cover_image_url
+        )
+
+      if (
+        !validation.valid
+      ) {
+        return {
+          success: false,
+          error:
+            validation.error,
+          fieldErrors: {
+            cover_image_url: [
+              validation.error,
+            ],
+          },
+        }
+      }
+
+      coverImageUrl =
+        validation.normalizedUrl
+    }
+  }
+
+  const rawCollection =
+    existingResult.data
+
+  if (
+    typeof rawCollection.title !==
+    'string'
+  ) {
+    return {
+      success: false,
+      error:
+        'The current collection could not be verified.',
+    }
+  }
+
+  const now =
+    new Date().toISOString()
+
+  /*
+   * The update payload intentionally contains only
+   * Collection details.
+   */
+  let updateQuery =
+    supabase
+      .from(
+        'creator_collections'
+      )
+      .update({
+        title:
+          values.title,
+
+        description:
+          values.description,
+
+        cover_image_url:
+          coverImageUrl,
+
+        city,
+
+        category:
+          values.category,
+
+        updated_at:
+          now,
       })
+      .eq(
+        'id',
+        collectionId
+      )
+      .eq(
+        'user_id',
+        user.id
+      )
+      .eq(
+        'title',
+        rawCollection.title
+      )
+
+  /*
+   * Apply the authoritative pre-update field values to the
+   * UPDATE itself.
+   *
+   * This closes the gap between reading the previous values
+   * and executing the update.
+   */
+  updateQuery =
+    rawCollection.description === null
+      ? updateQuery.is(
+          'description',
+          null
+        )
+      : updateQuery.eq(
+          'description',
+          rawCollection.description
+        )
+
+  updateQuery =
+    rawCollection.cover_image_url === null
+      ? updateQuery.is(
+          'cover_image_url',
+          null
+        )
+      : updateQuery.eq(
+          'cover_image_url',
+          rawCollection.cover_image_url
+        )
+
+  updateQuery =
+    rawCollection.city === null
+      ? updateQuery.is(
+          'city',
+          null
+        )
+      : updateQuery.eq(
+          'city',
+          rawCollection.city
+        )
+
+  updateQuery =
+    rawCollection.category === null
+      ? updateQuery.is(
+          'category',
+          null
+        )
+      : updateQuery.eq(
+          'category',
+          rawCollection.category
+        )
+
+  const updateResult =
+    await updateQuery
+      .select(
+        COLLECTION_DETAILS_SELECT
+      )
+      .maybeSingle()
+
+  if (
+    updateResult.error
+  ) {
+    console.error(
+      '[creator collection page] Collection details update failed:',
+      {
+        collectionId,
+        error:
+          updateResult.error,
+      }
+    )
+
+    return {
+      success: false,
+      error:
+        'The collection details could not be saved. Please try again.',
+    }
+  }
+
+  if (
+    !updateResult.data
+  ) {
+    return {
+      success: false,
+      error:
+        'This collection changed before your edits could be saved. Refresh the page and try again.',
+    }
+  }
+
+  const collection =
+    normalizeCollectionRow(
+      updateResult.data,
+      user.id,
+      collectionId
+    )
+
+  if (
+    !collection
+  ) {
+    console.error(
+      '[creator collection page] Updated collection returned an invalid response:',
+      {
+        collectionId,
+      }
+    )
+
+    return {
+      success: false,
+      error:
+        'The collection was updated but its response was invalid. Refresh the page.',
+    }
+  }
+
+  /*
+   * Preserve profile, Collection and public route
+   * revalidation behavior.
+   */
+  const profileResult =
+    await supabase
+      .from('profiles')
+      .select('username')
+      .eq(
+        'id',
+        user.id
+      )
+      .maybeSingle()
+
+  if (
+    profileResult.error
+  ) {
+    console.error(
+      '[creator collection page] Owner username query failed:',
+      profileResult.error
+    )
+  }
+
+  const username =
+    normalizeNullableText(
+      profileResult.data
+        ?.username
+    )
+
+  revalidateCollectionDetailsPaths({
+    collectionId,
+    username,
+
+    previousSlug:
+      existing.slug,
+
+    currentSlug:
+      collection.slug,
+  })
+
+  /*
+   * Preserve the existing public-Collection reputation
+   * refresh behavior.
+   */
+  if (
+    existing.visibility ===
+      'public' ||
+    collection.visibility ===
+      'public'
+  ) {
+    await safelyRefreshCreatorReputation(
+      user.id,
+      {
+        mutation:
+          'creator_collection_updated',
+
+        rankingRefreshMode:
+          'affected',
+
+        calculatedAt:
+          now,
+      }
+    )
+  }
+
+  return {
+    success: true,
+
+    data: {
+      collection: {
+        id:
+          collection.id,
+
+        title:
+          collection.title,
+
+        slug:
+          collection.slug,
+
+        description:
+          collection.description,
+
+        cover_image_url:
+          collection.cover_image_url,
+
+        city:
+          collection.city,
+
+        category:
+          collection.category,
+
+        visibility:
+          collection.visibility,
+
+        featured:
+          collection.featured,
+
+        sort_order:
+          collection.sort_order,
+
+        created_at:
+          collection.created_at,
+
+        updated_at:
+          collection.updated_at,
+      },
+    },
+  }
+}
+
+/* =========================================================
+ * Details cache revalidation
+ * ======================================================= */
+
+function revalidateCollectionDetailsPaths({
+  collectionId,
+  username,
+  previousSlug,
+  currentSlug,
+}: {
+  collectionId: string
+  username: string | null
+  previousSlug: string
+  currentSlug: string
+}): void {
+  revalidatePath(
+    '/profile'
+  )
+
+  revalidatePath(
+    '/profile/creator'
+  )
+
+  revalidatePath(
+    '/profile/creator/collections'
+  )
+
+  revalidatePath(
+    `/profile/creator/collections/${encodeURIComponent(
+      collectionId
+    )}`
+  )
+
+  if (
+    !username
+  ) {
+    return
+  }
+
+  const encodedUsername =
+    encodeURIComponent(
+      username
+    )
+
+  revalidatePath(
+    `/u/${encodedUsername}`
+  )
+
+  revalidatePath(
+    `/u/${encodedUsername}/collections`
+  )
+
+  const slugs =
+    new Set([
+      previousSlug,
+      currentSlug,
+    ])
+
+  for (
+    const slug of slugs
+  ) {
+    revalidatePath(
+      `/u/${encodedUsername}/collections/${encodeURIComponent(
+        slug
+      )}`
+    )
+  }
+}
+
+/* =========================================================
+ * Details city normalization
+ * ======================================================= */
+
+function normalizeDetailsCity(
+  value: string | null
+): string | null {
+  if (
+    !value
+  ) {
+    return null
+  }
+
+  const normalized =
+    normalizeCityKey(
+      value
+    )
+
+  return normalized.length > 0
+    ? normalized
+    : null
+}
+
+/* =========================================================
+ * Legacy cover image URL validation
+ *
+ * Mirrors the existing Collection update action's
+ * public-image URL restrictions.
+ * ======================================================= */
+
+type DetailsCoverImageUrlValidation =
+  | {
+      valid: true
+      normalizedUrl: string
+    }
+  | {
+      valid: false
+      error: string
     }
 
-    redirectToCollectionsManager({
-      status: 'error',
-      message:
-        'Collection deletion was not confirmed.',
-    })
+function validateDetailsCoverImageUrl(
+  value: string
+): DetailsCoverImageUrlValidation {
+  try {
+    const parsed =
+      new URL(value)
+
+    if (
+      parsed.protocol !==
+        'https:' &&
+      parsed.protocol !==
+        'http:'
+    ) {
+      return {
+        valid: false,
+        error:
+          'Cover image URL must begin with https:// or http://.',
+      }
+    }
+
+    if (
+      parsed.username ||
+      parsed.password
+    ) {
+      return {
+        valid: false,
+        error:
+          'Cover image URLs containing credentials are not allowed.',
+      }
+    }
+
+    const hostname =
+      parsed.hostname
+        .trim()
+        .toLowerCase()
+        .replace(/^\[|\]$/g, '')
+        .replace(/\.$/, '')
+
+    if (
+      !hostname
+    ) {
+      return {
+        valid: false,
+        error:
+          'Cover image URL must include a valid hostname.',
+      }
+    }
+
+    if (
+      isPrivateOrLocalDetailsHostname(
+        hostname
+      )
+    ) {
+      return {
+        valid: false,
+        error:
+          'Local and private-network image URLs are not allowed.',
+      }
+    }
+
+    parsed.hash =
+      ''
+
+    if (
+      parsed.protocol ===
+        'https:' &&
+      parsed.port ===
+        '443'
+    ) {
+      parsed.port =
+        ''
+    }
+
+    if (
+      parsed.protocol ===
+        'http:' &&
+      parsed.port ===
+        '80'
+    ) {
+      parsed.port =
+        ''
+    }
+
+    return {
+      valid: true,
+      normalizedUrl:
+        parsed.toString(),
+    }
+  } catch {
+    return {
+      valid: false,
+      error:
+        'Enter a valid cover image URL.',
+    }
+  }
+}
+
+function isPrivateOrLocalDetailsHostname(
+  hostname: string
+): boolean {
+  const normalized =
+    hostname
+      .trim()
+      .toLowerCase()
+      .replace(/^\[|\]$/g, '')
+      .replace(/\.$/, '')
+
+  if (
+    !normalized ||
+    normalized ===
+      'localhost' ||
+    normalized.endsWith(
+      '.localhost'
+    ) ||
+    normalized.endsWith(
+      '.local'
+    )
+  ) {
+    return true
   }
 
-  const result =
-    await deleteCreatorCollectionAction({
-      collectionId,
-    })
-
-  if (!result.success) {
-    redirectToCollection({
-      collectionId,
-      status: 'error',
-      message:
-        getActionErrorMessage(
-          result
-        ),
-    })
+  if (
+    /^10\./.test(
+      normalized
+    ) ||
+    /^127\./.test(
+      normalized
+    ) ||
+    /^169\.254\./.test(
+      normalized
+    ) ||
+    /^192\.168\./.test(
+      normalized
+    ) ||
+    /^172\.(1[6-9]|2\d|3[01])\./.test(
+      normalized
+    )
+  ) {
+    return true
   }
 
-  redirectToCollectionsManager({
-    status: 'success',
-    message:
-      'Collection deleted successfully.',
-  })
+  if (
+    normalized ===
+      '::1' ||
+    normalized.startsWith(
+      'fc'
+    ) ||
+    normalized.startsWith(
+      'fd'
+    ) ||
+    normalized.startsWith(
+      'fe80'
+    )
+  ) {
+    return true
+  }
+
+  return false
 }
 
 /* =========================================================
@@ -1586,9 +1296,12 @@ async function loadCollectionPageData(
   const {
     data: { user },
     error: authError,
-  } = await supabase.auth.getUser()
+  } =
+    await supabase.auth.getUser()
 
-  if (authError) {
+  if (
+    authError
+  ) {
     console.error(
       '[creator collection page] Authentication failed:',
       authError
@@ -1600,7 +1313,9 @@ async function loadCollectionPageData(
     }
   }
 
-  if (!user) {
+  if (
+    !user
+  ) {
     return {
       status:
         'unauthenticated',
@@ -1618,7 +1333,10 @@ async function loadCollectionPageData(
         username,
         creator_mode_enabled
       `)
-      .eq('id', user.id)
+      .eq(
+        'id',
+        user.id
+      )
       .maybeSingle(),
 
     supabase
@@ -1641,12 +1359,20 @@ async function loadCollectionPageData(
         created_at,
         updated_at
       `)
-      .eq('id', collectionId)
-      .eq('user_id', user.id)
+      .eq(
+        'id',
+        collectionId
+      )
+      .eq(
+        'user_id',
+        user.id
+      )
       .maybeSingle(),
   ])
 
-  if (profileResult.error) {
+  if (
+    profileResult.error
+  ) {
     console.error(
       '[creator collection page] Profile query failed:',
       profileResult.error
@@ -1657,7 +1383,9 @@ async function loadCollectionPageData(
     )
   }
 
-  if (collectionResult.error) {
+  if (
+    collectionResult.error
+  ) {
     console.error(
       '[creator collection page] Collection query failed:',
       collectionResult.error
@@ -1673,7 +1401,8 @@ async function loadCollectionPageData(
     !collectionResult.data
   ) {
     return {
-      status: 'not-found',
+      status:
+        'not-found',
     }
   }
 
@@ -1690,9 +1419,13 @@ async function loadCollectionPageData(
       collectionId
     )
 
-  if (!profile || !collection) {
+  if (
+    !profile ||
+    !collection
+  ) {
     return {
-      status: 'not-found',
+      status:
+        'not-found',
     }
   }
 
@@ -1703,22 +1436,27 @@ async function loadCollectionPageData(
     loadCollectionMediaLayer({
       supabase,
       collection,
-      userId: user.id,
+      userId:
+        user.id,
     }),
 
     loadCollectionVenueLayer({
       supabase,
       collection,
-      userId: user.id,
+      userId:
+        user.id,
     }),
   ])
 
   return {
-    status: 'success',
+    status:
+      'success',
+
     data: {
       profile,
       collection,
       media,
+
       selectedVenues:
         venueLayer.selectedVenues,
     },
@@ -1734,9 +1472,12 @@ async function loadCollectionMediaLayer({
   collection,
   userId,
 }: {
-  supabase: SupabaseServerClient
+  supabase:
+    SupabaseServerClient
+
   collection:
     CreatorCollectionRow
+
   userId: string
 }): Promise<
   CreatorCollectionMediaRecord[]
@@ -1784,13 +1525,17 @@ async function loadCollectionMediaLayer({
         }
       )
 
-  if (mediaResult.error) {
+  if (
+    mediaResult.error
+  ) {
     console.error(
       '[creator collection page] Collection media query failed:',
       {
         userId,
+
         collectionId:
           collection.id,
+
         error:
           mediaResult.error,
       }
@@ -1823,9 +1568,12 @@ async function loadCollectionVenueLayer({
   collection,
   userId,
 }: {
-  supabase: SupabaseServerClient
+  supabase:
+    SupabaseServerClient
+
   collection:
     CreatorCollectionRow
+
   userId: string
 }): Promise<{
   selectedVenues:
@@ -1870,13 +1618,17 @@ async function loadCollectionVenueLayer({
         }
       )
 
-  if (itemsResult.error) {
+  if (
+    itemsResult.error
+  ) {
     console.error(
       '[creator collection page] Presentation items query failed:',
       {
         userId,
+
         collectionId:
           collection.id,
+
         error:
           itemsResult.error,
       }
@@ -1888,7 +1640,8 @@ async function loadCollectionVenueLayer({
   }
 
   const rawItems =
-    itemsResult.data ?? []
+    itemsResult.data ??
+    []
 
   /**
    * Do not silently omit unsupported item types.
@@ -1917,7 +1670,8 @@ async function loadCollectionVenueLayer({
     )
 
   if (
-    items.length !== rawItems.length
+    items.length !==
+    rawItems.length
   ) {
     throw new Error(
       'Some collection presentation records are invalid.'
@@ -2007,13 +1761,17 @@ async function loadCollectionVenueLayer({
         }),
   ])
 
-  if (selectedVenueResult.error) {
+  if (
+    selectedVenueResult.error
+  ) {
     console.error(
       '[creator collection page] Selected venue query failed:',
       {
         userId,
+
         collectionId:
           collection.id,
+
         error:
           selectedVenueResult.error,
       }
@@ -2024,13 +1782,17 @@ async function loadCollectionVenueLayer({
     )
   }
 
-  if (submissionsResult.error) {
+  if (
+    submissionsResult.error
+  ) {
     console.error(
       '[creator collection page] Suggested place query failed:',
       {
         userId,
+
         collectionId:
           collection.id,
+
         error:
           submissionsResult.error,
       }
@@ -2093,14 +1855,17 @@ async function loadCollectionVenueLayer({
               item.source_id
             )
 
-          if (!venue) {
+          if (
+            !venue
+          ) {
             throw new Error(
               'A canonical collection venue could not be resolved.'
             )
           }
 
           return {
-            id: item.id,
+            id:
+              item.id,
 
             collection_id:
               collection.id,
@@ -2139,7 +1904,8 @@ async function loadCollectionVenueLayer({
             created_at:
               item.created_at,
 
-            updated_at: null,
+            updated_at:
+              null,
           }
         }
 
@@ -2148,14 +1914,17 @@ async function loadCollectionVenueLayer({
             item.source_id
           )
 
-        if (!submission) {
+        if (
+          !submission
+        ) {
           throw new Error(
             'A suggested collection place could not be resolved.'
           )
         }
 
         return {
-          id: item.id,
+          id:
+            item.id,
 
           collection_id:
             collection.id,
@@ -2189,7 +1958,8 @@ async function loadCollectionVenueLayer({
            * Suggested places are editorial entries.
            * No canonical venue profile is fabricated.
            */
-          href: null,
+          href:
+            null,
 
           city:
             submission.city,
@@ -2200,7 +1970,8 @@ async function loadCollectionVenueLayer({
           created_at:
             item.created_at,
 
-          updated_at: null,
+          updated_at:
+            null,
         }
       }
     )
@@ -2208,166 +1979,6 @@ async function loadCollectionVenueLayer({
   return {
     selectedVenues,
   }
-}
-
-/* =========================================================
- * Redirect helpers
- * ======================================================= */
-
-function redirectWithCollectionResult({
-  collectionId,
-  result,
-  successMessage,
-}: {
-  collectionId: string
-
-  result:
-    | {
-        success: true
-      }
-    | CollectionActionFailure
-
-  successMessage: string
-}): never {
-  if (result.success) {
-    redirectToCollection({
-      collectionId,
-      status: 'success',
-      message:
-        successMessage,
-    })
-  }
-
-  redirectToCollection({
-    collectionId,
-    status: 'error',
-    message:
-      getActionErrorMessage(
-        result
-      ),
-  })
-}
-
-function redirectToCollection({
-  collectionId,
-  status,
-  message,
-}: {
-  collectionId: string
-  status:
-    | 'success'
-    | 'error'
-  message: string
-}): never {
-  const query =
-    new URLSearchParams({
-      status,
-      message:
-        normalizeFeedbackMessage(
-          message
-        ) ??
-        'Collection action completed.',
-    })
-
-  redirect(
-    `/profile/creator/collections/${encodeURIComponent(
-      collectionId
-    )}?${query.toString()}`
-  )
-}
-
-function redirectToCollectionsManager({
-  status,
-  message,
-}: {
-  status:
-    | 'success'
-    | 'error'
-  message: string
-}): never {
-  const query =
-    new URLSearchParams({
-      status,
-      message:
-        normalizeFeedbackMessage(
-          message
-        ) ??
-        'Collection action completed.',
-    })
-
-  redirect(
-    `/profile/creator/collections?${query.toString()}`
-  )
-}
-
-function getActionErrorMessage(
-  result:
-    CollectionActionFailure
-): string {
-  const fieldMessage =
-    getFirstFieldError(
-      result.fieldErrors
-    )
-
-  return (
-    normalizeFeedbackMessage(
-      fieldMessage
-    ) ??
-    normalizeFeedbackMessage(
-      result.error
-    ) ??
-    'The collection could not be updated.'
-  )
-}
-
-function getFirstFieldError(
-  fieldErrors:
-    | CollectionActionFailure['fieldErrors']
-    | undefined
-): string | null {
-  if (!fieldErrors) {
-    return null
-  }
-
-  const preferredFields = [
-    'title',
-    'description',
-    'cover_image_url',
-    'city',
-    'category',
-    'visibility',
-    'featured',
-    'sort_order',
-    'collectionId',
-  ] as const
-
-  for (
-    const field of
-      preferredFields
-  ) {
-    const message =
-      fieldErrors[field]?.[0]
-
-    if (message) {
-      return message
-    }
-  }
-
-  for (
-    const messages of
-      Object.values(
-        fieldErrors
-      )
-  ) {
-    const message =
-      messages?.[0]
-
-    if (message) {
-      return message
-    }
-  }
-
-  return null
 }
 
 /* =========================================================
@@ -2397,13 +2008,16 @@ function normalizeActionFeedback({
 
   return {
     status,
+
     message:
       normalizeFeedbackMessage(
         message
       ) ??
-      (status === 'success'
-        ? 'Collection updated successfully.'
-        : 'The requested collection change could not be completed.'),
+      (
+        status === 'success'
+          ? 'Collection updated successfully.'
+          : 'The requested collection change could not be completed.'
+      ),
   }
 }
 
@@ -2436,7 +2050,9 @@ function normalizeProfileRow(
   value: unknown,
   expectedUserId: string
 ): ProfileRow | null {
-  if (!isRecord(value)) {
+  if (
+    !isRecord(value)
+  ) {
     return null
   }
 
@@ -2448,7 +2064,8 @@ function normalizeProfileRow(
   }
 
   return {
-    id: expectedUserId,
+    id:
+      expectedUserId,
 
     username:
       normalizeNullableText(
@@ -2466,7 +2083,9 @@ function normalizeCollectionRow(
   expectedUserId: string,
   expectedCollectionId: string
 ): CreatorCollectionRow | null {
-  if (!isRecord(value)) {
+  if (
+    !isRecord(value)
+  ) {
     return null
   }
 
@@ -2524,7 +2143,10 @@ function normalizeCollectionRow(
 
   return {
     id,
-    user_id: userId,
+
+    user_id:
+      userId,
+
     title,
     slug,
 
@@ -2576,7 +2198,9 @@ function normalizeCollectionMediaRows(
   expectedCollectionId: string,
   expectedUserId: string
 ): CreatorCollectionMediaRecord[] {
-  if (!Array.isArray(value)) {
+  if (
+    !Array.isArray(value)
+  ) {
     return []
   }
 
@@ -2585,7 +2209,9 @@ function normalizeCollectionMediaRows(
       (
         row
       ): CreatorCollectionMediaRecord | null => {
-        if (!isRecord(row)) {
+        if (
+          !isRecord(row)
+        ) {
           return null
         }
 
@@ -2734,7 +2360,10 @@ function normalizeCollectionMediaRows(
           )
 
         if (
-          createdComparison !== 0
+          createdComparison !== 0 &&
+          !Number.isNaN(
+            createdComparison
+          )
         ) {
           return createdComparison
         }
@@ -2757,7 +2386,9 @@ function normalizeCollectionPresentationRows(
   value: unknown,
   expectedCollectionId: string
 ): CreatorCollectionPresentationRow[] {
-  if (!Array.isArray(value)) {
+  if (
+    !Array.isArray(value)
+  ) {
     return []
   }
 
@@ -2766,7 +2397,9 @@ function normalizeCollectionPresentationRows(
       (
         row
       ): CreatorCollectionPresentationRow | null => {
-        if (!isRecord(row)) {
+        if (
+          !isRecord(row)
+        ) {
           return null
         }
 
@@ -2781,8 +2414,10 @@ function normalizeCollectionPresentationRows(
           )
 
         const sourceType =
-          row.source_type === 'venue' ||
-          row.source_type === 'venue_submission'
+          row.source_type ===
+            'venue' ||
+          row.source_type ===
+            'venue_submission'
             ? row.source_type
             : null
 
@@ -2867,7 +2502,9 @@ function normalizeCreatorVenueSubmissionRows(
   value: unknown,
   expectedCreatorId: string
 ): CreatorVenueSubmissionRow[] {
-  if (!Array.isArray(value)) {
+  if (
+    !Array.isArray(value)
+  ) {
     return []
   }
 
@@ -2876,7 +2513,9 @@ function normalizeCreatorVenueSubmissionRows(
       (
         row
       ): CreatorVenueSubmissionRow | null => {
-        if (!isRecord(row)) {
+        if (
+          !isRecord(row)
+        ) {
           return null
         }
 
@@ -2958,7 +2597,9 @@ function normalizeCreatorVenueSubmissionRows(
 function normalizeVenueRows(
   value: unknown
 ): VenueRow[] {
-  if (!Array.isArray(value)) {
+  if (
+    !Array.isArray(value)
+  ) {
     return []
   }
 
@@ -2968,8 +2609,12 @@ function normalizeVenueRows(
       VenueRow
     >()
 
-  for (const rawRow of value) {
-    if (!isRecord(rawRow)) {
+  for (
+    const rawRow of value
+  ) {
+    if (
+      !isRecord(rawRow)
+    ) {
       continue
     }
 
@@ -2983,38 +2628,46 @@ function normalizeVenueRows(
         rawRow.name
       )
 
-    if (!id || !name) {
+    if (
+      !id ||
+      !name
+    ) {
       continue
     }
 
-    byId.set(id, {
+    byId.set(
       id,
-      name,
+      {
+        id,
+        name,
 
-      slug:
-        normalizeNullableText(
-          rawRow.slug
-        ),
+        slug:
+          normalizeNullableText(
+            rawRow.slug
+          ),
 
-      city:
-        normalizeNullableText(
-          rawRow.city
-        ),
+        city:
+          normalizeNullableText(
+            rawRow.city
+          ),
 
-      category: null,
+        category:
+          null,
 
-      description:
-        normalizeNullableText(
-          rawRow.description
-        ),
+        description:
+          normalizeNullableText(
+            rawRow.description
+          ),
 
-      cover_image_url:
-        normalizeNullableText(
-          rawRow.cover_image_url
-        ),
+        cover_image_url:
+          normalizeNullableText(
+            rawRow.cover_image_url
+          ),
 
-      created_at: null,
-    })
+        created_at:
+          null,
+      }
+    )
   }
 
   return [
@@ -3043,39 +2696,12 @@ function buildVenueProfileHref(
   venue: VenueRow
 ): string {
   const identifier =
-    venue.slug ?? venue.id
+    venue.slug ??
+    venue.id
 
   return `/venues/${encodeURIComponent(
     identifier
   )}`
-}
-
-function citiesMatch(
-  first: string | null,
-  second: string | null
-): boolean {
-  if (!first || !second) {
-    return false
-  }
-
-  return (
-    normalizeCity(first) ===
-    normalizeCity(second)
-  )
-}
-
-function normalizeCity(
-  value: string
-): string {
-  return value
-    .normalize('NFKD')
-    .replace(
-      /[\u0300-\u036f]/g,
-      ''
-    )
-    .trim()
-    .toLowerCase()
-    .replace(/\s+/g, ' ')
 }
 
 /* =========================================================
@@ -3094,7 +2720,7 @@ function normalizeCollectionId(
 ): string | null {
   if (
     typeof value !==
-      'string'
+    'string'
   ) {
     return null
   }
@@ -3104,7 +2730,9 @@ function normalizeCollectionId(
 
   if (
     !normalized ||
-    !isUuid(normalized)
+    !isUuid(
+      normalized
+    )
   ) {
     return null
   }
@@ -3117,7 +2745,7 @@ function normalizeUuid(
 ): string | null {
   if (
     typeof value !==
-      'string'
+    'string'
   ) {
     return null
   }
@@ -3125,7 +2753,9 @@ function normalizeUuid(
   const normalized =
     value.trim()
 
-  return isUuid(normalized)
+  return isUuid(
+    normalized
+  )
     ? normalized
     : null
 }
@@ -3136,28 +2766,6 @@ function isUuid(
   return /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(
     value
   )
-}
-
-function getRequiredFormString(
-  formData: FormData,
-  key: string
-): string | null {
-  const value =
-    formData.get(key)
-
-  if (
-    typeof value !==
-    'string'
-  ) {
-    return null
-  }
-
-  const normalized =
-    value.trim()
-
-  return normalized.length > 0
-    ? normalized
-    : null
 }
 
 function normalizeRequiredText(
@@ -3255,14 +2863,18 @@ function normalizeNonNegativeInteger(
   if (
     typeof value !==
       'number' ||
-    !Number.isFinite(value)
+    !Number.isFinite(
+      value
+    )
   ) {
     return 0
   }
 
   return Math.max(
     0,
-    Math.trunc(value)
+    Math.trunc(
+      value
+    )
   )
 }
 
@@ -3288,13 +2900,15 @@ function normalizeIsoDate(
 ): string | null {
   if (
     typeof value !==
-      'string'
+    'string'
   ) {
     return null
   }
 
   const timestamp =
-    Date.parse(value)
+    Date.parse(
+      value
+    )
 
   if (
     Number.isNaN(
@@ -3309,32 +2923,6 @@ function normalizeIsoDate(
   ).toISOString()
 }
 
-function formatDate(
-  value: string
-): string {
-  const timestamp =
-    Date.parse(value)
-
-  if (
-    Number.isNaN(
-      timestamp
-    )
-  ) {
-    return 'Unknown'
-  }
-
-  return new Intl.DateTimeFormat(
-    'en',
-    {
-      month: 'short',
-      day: 'numeric',
-      year: 'numeric',
-    }
-  ).format(
-    new Date(timestamp)
-  )
-}
-
 function isRecord(
   value: unknown
 ): value is Record<
@@ -3343,7 +2931,7 @@ function isRecord(
 > {
   return (
     typeof value ===
-    'object' &&
+      'object' &&
     value !== null &&
     !Array.isArray(value)
   )

@@ -1,4 +1,3 @@
-
 'use client'
 
 import {
@@ -14,6 +13,12 @@ import type { User } from '@supabase/supabase-js'
 import type { Database } from '@/types/supabase'
 
 import LegalPolicyModal from '@/components/auth/LegalPolicyModal'
+
+import {
+  INVITATION_CAMPAIGN_ROUTES,
+  INVITATION_CAMPAIGN_LIMITS,
+  INVITATION_CAMPAIGN_PATTERNS,
+} from '@/lib/invitation-campaigns/constants'
 
 export type RoamAuthFormMode =
   | 'standalone'
@@ -83,6 +88,164 @@ const LEGAL_POLICY_PATHS: Record<
   'community-guidelines':
     '/community-guidelines',
   privacy: '/privacy',
+}
+
+/* =========================================================
+ * Invitation presentation
+ *
+ * Private invitations retain their original light editorial
+ * palette. Public invitation campaigns use an independent
+ * dark editorial palette.
+ *
+ * Authentication, registration, legal acceptance and
+ * redirect behavior remain independent of presentation.
+ * ======================================================= */
+
+const INVITATION_AUTH_CLASSES = {
+  heading:
+    'break-words font-serif text-2xl font-normal leading-tight tracking-[-0.035em] text-[#30352c] sm:text-3xl',
+
+  intentGroup:
+    'mb-5 grid grid-cols-2 gap-1 border border-[#d1c6b5] bg-[#e9e1d3] p-1',
+
+  intentButton:
+    'min-h-11 px-3 py-2 text-sm font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#696e5f] focus-visible:ring-offset-2 focus-visible:ring-offset-[#e9e1d3] disabled:cursor-not-allowed disabled:opacity-60',
+
+  intentActive:
+    'bg-[#30352c] text-[#f7f2e9]',
+
+  intentInactive:
+    'text-[#514e44] hover:bg-[#ded5c5] hover:text-[#30352c]',
+
+  googleButton:
+    'flex min-h-12 w-full items-center justify-center gap-3 border border-[#bdb3a2] bg-[#faf7f1] px-4 py-3 text-sm font-medium text-[#39382f] transition hover:border-[#827b6c] hover:bg-[#e9e1d3] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#696e5f] focus-visible:ring-offset-2 focus-visible:ring-offset-[#faf7f1] disabled:cursor-not-allowed disabled:opacity-60',
+
+  divider:
+    'h-px flex-1 bg-[#d1c6b5]',
+
+  dividerLabel:
+    'text-[10px] font-medium uppercase tracking-[0.16em] text-[#716a5d]',
+
+  fieldLabel:
+    'block text-sm font-medium text-[#514e44]',
+
+  fieldInput:
+    'min-h-12 w-full border border-[#bdb3a2] bg-[#faf7f1] px-4 py-3 text-base text-[#39382f] placeholder:text-[#827b6c] transition focus:border-[#696e5f] focus:outline-none focus:ring-2 focus:ring-[#696e5f]/20 disabled:cursor-not-allowed disabled:opacity-60 sm:text-sm',
+
+  legalContainer:
+    'space-y-3 border border-[#d1c6b5] bg-[#e9e1d3]/60 p-4',
+
+  legalCheckbox:
+    'mt-1 h-4 w-4 shrink-0 cursor-pointer accent-[#30352c] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#696e5f] focus-visible:ring-offset-2 disabled:cursor-not-allowed',
+
+  legalLabel:
+    'block cursor-pointer text-sm leading-6 text-[#39382f]',
+
+  legalText:
+    'text-xs leading-5 text-[#655f53]',
+
+  legalLink:
+    'font-medium text-[#514e44] underline decoration-[#a99c86] underline-offset-2 transition hover:text-[#30352c] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#696e5f]',
+
+  privacyText:
+    'border-t border-[#cfc4b2] pt-3 text-xs leading-5 text-[#655f53]',
+
+  legalUnavailable:
+    'text-xs leading-5 text-[#805b34]',
+
+  submitButton:
+    'min-h-12 w-full border px-4 py-3 text-sm font-medium tracking-[0.015em] text-[#f7f2e9] transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#696e5f] focus-visible:ring-offset-4 focus-visible:ring-offset-[#faf7f1]',
+
+  submitEnabled:
+    'border-[#30352c] bg-[#30352c] hover:border-[#444a3e] hover:bg-[#444a3e]',
+
+  submitDisabled:
+    'cursor-not-allowed border-[#85887e] bg-[#85887e]',
+
+  forgotPassword:
+    'mt-5 block min-h-11 w-full text-center text-sm font-medium text-[#716a5d] underline decoration-[#bdb3a2] underline-offset-4 transition hover:bg-[#e9e1d3]/60 hover:text-[#30352c] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#696e5f] disabled:cursor-not-allowed disabled:opacity-60',
+
+  errorNotice:
+    'mt-5 break-words border border-[#cdb2a7] bg-[#f1e3de] px-4 py-3 text-sm leading-6 text-[#854d40]',
+
+  successNotice:
+    'mt-5 break-words border border-[#bdc4b1] bg-[#e6e9df] px-4 py-3 text-sm leading-6 text-[#46533c]',
+} as const
+
+/* Public campaign presentation only. */
+
+const PUBLIC_CAMPAIGN_AUTH_CLASSES: Record<
+  keyof typeof INVITATION_AUTH_CLASSES,
+  string
+> = {
+  heading:
+    'break-words font-serif text-2xl font-normal leading-tight tracking-[-0.035em] text-[#f2efe9] sm:text-3xl',
+
+  intentGroup:
+    'mb-5 grid grid-cols-2 gap-1 border border-[#34353a] bg-[#1d1f22] p-1',
+
+  intentButton:
+    'min-h-11 px-3 py-2 text-sm font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#e1bd99] focus-visible:ring-offset-2 focus-visible:ring-offset-[#1d1f22] disabled:cursor-not-allowed disabled:opacity-60',
+
+  intentActive:
+    'bg-[#e1bd99] text-[#17181b]',
+
+  intentInactive:
+    'text-[#a5a19a] hover:bg-[#292b2f] hover:text-[#f2efe9]',
+
+  googleButton:
+    'flex min-h-12 w-full items-center justify-center gap-3 border border-[#45464b] bg-[#1d1f22] px-4 py-3 text-sm font-medium text-[#f2efe9] transition hover:border-[#e1bd99] hover:bg-[#292b2f] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#e1bd99] focus-visible:ring-offset-2 focus-visible:ring-offset-[#17181b] disabled:cursor-not-allowed disabled:opacity-60',
+
+  divider:
+    'h-px flex-1 bg-[#34353a]',
+
+  dividerLabel:
+    'text-[10px] font-medium uppercase tracking-[0.16em] text-[#a5a19a]',
+
+  fieldLabel:
+    'block text-sm font-medium text-[#d9d4cb]',
+
+  fieldInput:
+    'min-h-12 w-full border border-[#45464b] bg-[#1d1f22] px-4 py-3 text-base text-[#f2efe9] placeholder:text-[#99958e] transition focus:border-[#e1bd99] focus:outline-none focus:ring-2 focus:ring-[#e1bd99]/20 disabled:cursor-not-allowed disabled:opacity-60 sm:text-sm',
+
+  legalContainer:
+    'space-y-3 border border-[#34353a] bg-[#1d1f22] p-4',
+
+  legalCheckbox:
+    'mt-1 h-4 w-4 shrink-0 cursor-pointer accent-[#e1bd99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#e1bd99] focus-visible:ring-offset-2 focus-visible:ring-offset-[#1d1f22] disabled:cursor-not-allowed',
+
+  legalLabel:
+    'block cursor-pointer text-sm leading-6 text-[#e4dfd6]',
+
+  legalText:
+    'text-xs leading-5 text-[#a5a19a]',
+
+  legalLink:
+    'font-medium text-[#e1bd99] underline decoration-[#987c62] underline-offset-2 transition hover:text-[#f0d4b7] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#e1bd99]',
+
+  privacyText:
+    'border-t border-[#34353a] pt-3 text-xs leading-5 text-[#a5a19a]',
+
+  legalUnavailable:
+    'text-xs leading-5 text-[#e5b982]',
+
+  submitButton:
+    'min-h-12 w-full border px-4 py-3 text-sm font-medium tracking-[0.015em] transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#e1bd99] focus-visible:ring-offset-4 focus-visible:ring-offset-[#17181b]',
+
+  submitEnabled:
+    'border-[#e1bd99] bg-[#e1bd99] text-[#17181b] hover:border-[#f0d4b7] hover:bg-[#f0d4b7]',
+
+  submitDisabled:
+    'cursor-not-allowed border-[#45464b] bg-[#292b2f] text-[#92908b]',
+
+  forgotPassword:
+    'mt-5 block min-h-11 w-full text-center text-sm font-medium text-[#a5a19a] underline decoration-[#77736c] underline-offset-4 transition hover:bg-[#1d1f22] hover:text-[#e1bd99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#e1bd99] disabled:cursor-not-allowed disabled:opacity-60',
+
+  errorNotice:
+    'mt-5 break-words border border-[#704b49] bg-[#2b2021] px-4 py-3 text-sm leading-6 text-[#efb5ad]',
+
+  successNotice:
+    'mt-5 break-words border border-[#46594b] bg-[#1e2922] px-4 py-3 text-sm leading-6 text-[#c0dbc5]',
 }
 
 export default function RoamAuthForm({
@@ -460,6 +623,28 @@ export default function RoamAuthForm({
     .filter(Boolean)
     .join(' ')
 
+  // Presentation only. Use exact canonical invitation
+  // destinations without invoking browser-dependent helpers
+  // during rendering.
+
+  const isPublicCampaignPresentation =
+    mode === 'contextual' &&
+    isPublicCampaignContinuationPath(
+      postAuthPath
+    )
+
+  const isInvitationPresentation =
+    mode === 'contextual' &&
+    (
+      postAuthPath === '/invitations/continue' ||
+      isPublicCampaignPresentation
+    )
+
+  const invitationAuthClasses =
+    isPublicCampaignPresentation
+      ? PUBLIC_CAMPAIGN_AUTH_CLASSES
+      : INVITATION_AUTH_CLASSES
+
   async function handleGoogleAuth() {
     if (
       loading ||
@@ -642,6 +827,48 @@ export default function RoamAuthForm({
        * Explicit new-user registration
        * =================================================== */
 
+      // Preserve private and public invitation continuation
+      // without changing registration behavior elsewhere.
+
+      const invitationContinuationPath =
+        mode === 'contextual'
+          ? normalizeInternalPath(
+              postAuthPath
+            )
+          : null
+
+      const isPrivateInvitationContinuation =
+        invitationContinuationPath ===
+        '/invitations/continue'
+
+      const isPublicInvitationContinuation =
+        isPublicCampaignContinuationPath(
+          invitationContinuationPath
+        )
+
+      const invitationConfirmationUrl =
+        invitationContinuationPath &&
+        (
+          isPrivateInvitationContinuation ||
+          isPublicInvitationContinuation
+        )
+          ? new URL(
+              '/auth/callback',
+              window.location.origin
+            )
+          : null
+
+      if (
+        invitationConfirmationUrl &&
+        invitationContinuationPath
+      ) {
+        invitationConfirmationUrl.searchParams.set(
+          'next',
+
+          invitationContinuationPath
+        )
+      }
+
       const {
         data: signUpData,
         error: signUpError,
@@ -650,6 +877,14 @@ export default function RoamAuthForm({
           email:
             normalizedEmail,
           password,
+          ...(invitationConfirmationUrl
+            ? {
+                options: {
+                  emailRedirectTo:
+                    invitationConfirmationUrl.toString(),
+                },
+              }
+            : {}),
         })
 
       if (signUpError) {
@@ -681,7 +916,11 @@ export default function RoamAuthForm({
 
       if (signUpData.user) {
         const confirmationMessage =
-          `Check ${normalizedEmail} to confirm your Roam account, then return here to continue.`
+          isPrivateInvitationContinuation
+            ? `Check ${normalizedEmail} to confirm your Roam account. Open the confirmation link in this browser, then continue your invitation. If your invitation session has ended, reopen the original private invitation link.`
+            : isPublicInvitationContinuation
+              ? `Check ${normalizedEmail} to confirm your Roam account. Open the confirmation link in this browser, then continue your invitation. You can also reopen the original public invitation link after confirming your account.`
+              : `Check ${normalizedEmail} to confirm your Roam account, then return here to continue.`
 
         setSuccessMessage(
           confirmationMessage
@@ -775,8 +1014,21 @@ export default function RoamAuthForm({
         return
       }
 
+      const invitationContinuationPath =
+        mode === 'contextual'
+          ? normalizeInternalPath(
+              postAuthPath
+            )
+          : null
+
       setSuccessMessage(
-        'Reset link sent. Check your email to set a password.'
+        invitationContinuationPath === '/invitations/continue'
+          ? 'Reset link sent. Open it in this browser to set a password, then return to your original private invitation link if needed.'
+          : isPublicCampaignContinuationPath(
+              invitationContinuationPath
+            )
+            ? 'Reset link sent. Open it in this browser to set a password, then continue your public invitation. You can reopen the original invitation link if needed.'
+            : 'Reset link sent. Check your email to set a password.'
       )
     } catch (resetError) {
       console.error(
@@ -849,6 +1101,16 @@ export default function RoamAuthForm({
       className={
         containerClassName
       }
+      style={
+        isInvitationPresentation
+          ? {
+              colorScheme:
+                isPublicCampaignPresentation
+                  ? 'dark'
+                  : 'light',
+            }
+          : undefined
+      }
     >
       <div className="mb-7 space-y-3 text-center sm:mb-8">
         {mode ===
@@ -862,7 +1124,13 @@ export default function RoamAuthForm({
           </div>
         ) : null}
 
-        <h2 className="text-2xl font-black tracking-tight text-zinc-900 dark:text-white sm:text-3xl">
+        <h2
+          className={
+            isInvitationPresentation
+              ? invitationAuthClasses.heading
+              : 'text-2xl font-black tracking-tight text-zinc-900 dark:text-white sm:text-3xl'
+          }
+        >
           {title}
         </h2>
       </div>
@@ -874,7 +1142,11 @@ export default function RoamAuthForm({
       <div
         role="group"
         aria-label="Account access"
-        className="mb-5 grid grid-cols-2 gap-1 rounded-xl border border-zinc-200 bg-zinc-100 p-1 dark:border-zinc-800 dark:bg-zinc-900"
+        className={
+          isInvitationPresentation
+            ? invitationAuthClasses.intentGroup
+            : 'mb-5 grid grid-cols-2 gap-1 rounded-xl border border-zinc-200 bg-zinc-100 p-1 dark:border-zinc-800 dark:bg-zinc-900'
+        }
       >
         <button
           type="button"
@@ -889,11 +1161,21 @@ export default function RoamAuthForm({
             'sign_in'
           }
           className={[
-            'min-h-11 rounded-lg px-3 py-2 text-sm font-semibold transition disabled:cursor-not-allowed disabled:opacity-60',
+            isInvitationPresentation
+              ? invitationAuthClasses.intentButton
+              : 'min-h-11 rounded-lg px-3 py-2 text-sm font-semibold transition disabled:cursor-not-allowed disabled:opacity-60',
             authIntent ===
             'sign_in'
-              ? 'bg-white text-zinc-950 shadow-sm dark:bg-zinc-700 dark:text-white'
-              : 'text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-white',
+              ? (
+                  isInvitationPresentation
+                    ? invitationAuthClasses.intentActive
+                    : 'bg-white text-zinc-950 shadow-sm dark:bg-zinc-700 dark:text-white'
+                )
+              : (
+                  isInvitationPresentation
+                    ? invitationAuthClasses.intentInactive
+                    : 'text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-white'
+                ),
           ].join(' ')}
         >
           Sign In
@@ -912,11 +1194,21 @@ export default function RoamAuthForm({
             'sign_up'
           }
           className={[
-            'min-h-11 rounded-lg px-3 py-2 text-sm font-semibold transition disabled:cursor-not-allowed disabled:opacity-60',
+            isInvitationPresentation
+              ? invitationAuthClasses.intentButton
+              : 'min-h-11 rounded-lg px-3 py-2 text-sm font-semibold transition disabled:cursor-not-allowed disabled:opacity-60',
             authIntent ===
             'sign_up'
-              ? 'bg-white text-zinc-950 shadow-sm dark:bg-zinc-700 dark:text-white'
-              : 'text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-white',
+              ? (
+                  isInvitationPresentation
+                    ? invitationAuthClasses.intentActive
+                    : 'bg-white text-zinc-950 shadow-sm dark:bg-zinc-700 dark:text-white'
+                )
+              : (
+                  isInvitationPresentation
+                    ? invitationAuthClasses.intentInactive
+                    : 'text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-white'
+                ),
           ].join(' ')}
         >
           Create Account
@@ -929,7 +1221,11 @@ export default function RoamAuthForm({
           handleGoogleAuth
         }
         disabled={busy}
-        className="flex min-h-12 w-full items-center justify-center gap-3 rounded-xl border border-zinc-300 bg-white px-4 py-3 text-sm font-semibold text-zinc-900 shadow-sm transition hover:bg-zinc-50 disabled:cursor-not-allowed disabled:opacity-60 dark:border-zinc-700 dark:bg-zinc-900 dark:text-white dark:hover:bg-zinc-800"
+        className={
+          isInvitationPresentation
+            ? invitationAuthClasses.googleButton
+            : 'flex min-h-12 w-full items-center justify-center gap-3 rounded-xl border border-zinc-300 bg-white px-4 py-3 text-sm font-semibold text-zinc-900 shadow-sm transition hover:bg-zinc-50 disabled:cursor-not-allowed disabled:opacity-60 dark:border-zinc-700 dark:bg-zinc-900 dark:text-white dark:hover:bg-zinc-800'
+        }
       >
         <svg
           aria-hidden="true"
@@ -938,7 +1234,7 @@ export default function RoamAuthForm({
         >
           <path
             fill="#4285F4"
-            d="M21.6 12.23c0-.71-.06-1.4-.18-2.07H12v3.92h5.38a4.6 4.6 0 0 1-2 3.02v2.54h3.24c1.9-1.75 2.98-4.33 2.98-7.41Z"
+            d="M21.6 12.23c0-.71-.06-1.4-.18-2.07H12v3.92h5.38a4.6 4.6 0 0 1-2.07 3.01v2.54h3.24c1.9-1.75 2.98-4.33 2.98-7.41Z"
           />
           <path
             fill="#34A853"
@@ -960,13 +1256,31 @@ export default function RoamAuthForm({
       </button>
 
       <div className="my-5 flex items-center gap-3">
-        <div className="h-px flex-1 bg-zinc-200 dark:bg-zinc-800" />
+        <div
+          className={
+            isInvitationPresentation
+              ? invitationAuthClasses.divider
+              : 'h-px flex-1 bg-zinc-200 dark:bg-zinc-800'
+          }
+        />
 
-        <span className="text-xs font-medium uppercase tracking-wider text-zinc-400 dark:text-zinc-500">
+        <span
+          className={
+            isInvitationPresentation
+              ? invitationAuthClasses.dividerLabel
+              : 'text-xs font-medium uppercase tracking-wider text-zinc-400 dark:text-zinc-500'
+          }
+        >
           or
         </span>
 
-        <div className="h-px flex-1 bg-zinc-200 dark:bg-zinc-800" />
+        <div
+          className={
+            isInvitationPresentation
+              ? invitationAuthClasses.divider
+              : 'h-px flex-1 bg-zinc-200 dark:bg-zinc-800'
+          }
+        />
       </div>
 
       <form
@@ -976,7 +1290,11 @@ export default function RoamAuthForm({
         <div className="space-y-2">
           <label
             htmlFor="roam-auth-email"
-            className="block text-sm font-medium text-zinc-700 dark:text-zinc-300"
+            className={
+              isInvitationPresentation
+                ? invitationAuthClasses.fieldLabel
+                : 'block text-sm font-medium text-zinc-700 dark:text-zinc-300'
+            }
           >
             Email
           </label>
@@ -999,14 +1317,22 @@ export default function RoamAuthForm({
             }
             disabled={busy}
             required
-            className="min-h-12 w-full rounded-xl border border-zinc-300 bg-white px-4 py-3 text-base text-black placeholder:text-zinc-400 focus:border-cyan-500 focus:outline-none focus:ring-2 focus:ring-cyan-500/20 disabled:cursor-not-allowed disabled:opacity-60 dark:border-zinc-700 dark:bg-zinc-900 dark:text-white dark:placeholder-zinc-500 sm:text-sm"
+            className={
+              isInvitationPresentation
+                ? invitationAuthClasses.fieldInput
+                : 'min-h-12 w-full rounded-xl border border-zinc-300 bg-white px-4 py-3 text-base text-black placeholder:text-zinc-400 focus:border-cyan-500 focus:outline-none focus:ring-2 focus:ring-cyan-500/20 disabled:cursor-not-allowed disabled:opacity-60 dark:border-zinc-700 dark:bg-zinc-900 dark:text-white dark:placeholder-zinc-500 sm:text-sm'
+            }
           />
         </div>
 
         <div className="space-y-2">
           <label
             htmlFor="roam-auth-password"
-            className="block text-sm font-medium text-zinc-700 dark:text-zinc-300"
+            className={
+              isInvitationPresentation
+                ? invitationAuthClasses.fieldLabel
+                : 'block text-sm font-medium text-zinc-700 dark:text-zinc-300'
+            }
           >
             Password
           </label>
@@ -1032,7 +1358,11 @@ export default function RoamAuthForm({
             }
             disabled={busy}
             required
-            className="min-h-12 w-full rounded-xl border border-zinc-300 bg-white px-4 py-3 text-base text-black placeholder:text-zinc-400 focus:border-cyan-500 focus:outline-none focus:ring-2 focus:ring-cyan-500/20 disabled:cursor-not-allowed disabled:opacity-60 dark:border-zinc-700 dark:bg-zinc-900 dark:text-white dark:placeholder-zinc-500 sm:text-sm"
+            className={
+              isInvitationPresentation
+                ? invitationAuthClasses.fieldInput
+                : 'min-h-12 w-full rounded-xl border border-zinc-300 bg-white px-4 py-3 text-base text-black placeholder:text-zinc-400 focus:border-cyan-500 focus:outline-none focus:ring-2 focus:ring-cyan-500/20 disabled:cursor-not-allowed disabled:opacity-60 dark:border-zinc-700 dark:bg-zinc-900 dark:text-white dark:placeholder-zinc-500 sm:text-sm'
+            }
           />
         </div>
 
@@ -1041,7 +1371,13 @@ export default function RoamAuthForm({
             ================================================= */}
 
         {isSignUp ? (
-          <div className="space-y-3 rounded-2xl border border-zinc-200 bg-zinc-50 p-4 dark:border-zinc-800 dark:bg-zinc-900/70">
+          <div
+            className={
+              isInvitationPresentation
+                ? invitationAuthClasses.legalContainer
+                : 'space-y-3 rounded-2xl border border-zinc-200 bg-zinc-50 p-4 dark:border-zinc-800 dark:bg-zinc-900/70'
+            }
+          >
             {legalLinksAvailable ? (
               <>
                 <div className="flex items-start gap-3">
@@ -1060,18 +1396,32 @@ export default function RoamAuthForm({
                     }
                     disabled={busy}
                     required
-                    className="mt-1 h-4 w-4 shrink-0 cursor-pointer accent-cyan-500"
+                    className={
+                      isInvitationPresentation
+                        ? invitationAuthClasses.legalCheckbox
+                        : 'mt-1 h-4 w-4 shrink-0 cursor-pointer accent-cyan-500'
+                    }
                   />
 
                   <div className="min-w-0 space-y-2">
                     <label
                       htmlFor="roam-legal-acceptance"
-                      className="block cursor-pointer text-sm leading-6 text-zinc-700 dark:text-zinc-300"
+                      className={
+                        isInvitationPresentation
+                          ? invitationAuthClasses.legalLabel
+                          : 'block cursor-pointer text-sm leading-6 text-zinc-700 dark:text-zinc-300'
+                      }
                     >
                       I confirm that I am at least 18 years old and agree to Roam&apos;s Terms of Service and Community Guidelines.
                     </label>
 
-                    <p className="text-xs leading-5 text-zinc-500 dark:text-zinc-400">
+                    <p
+                      className={
+                        isInvitationPresentation
+                          ? invitationAuthClasses.legalText
+                          : 'text-xs leading-5 text-zinc-500 dark:text-zinc-400'
+                      }
+                    >
                       Review the{' '}
                       <button
                         type="button"
@@ -1080,7 +1430,11 @@ export default function RoamAuthForm({
                             'terms'
                           )
                         }
-                        className="font-semibold text-cyan-700 underline underline-offset-2 transition hover:text-cyan-600 focus-visible:rounded-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-500 dark:text-cyan-300"
+                        className={
+                          isInvitationPresentation
+                            ? invitationAuthClasses.legalLink
+                            : 'font-semibold text-cyan-700 underline underline-offset-2 transition hover:text-cyan-600 focus-visible:rounded-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-500 dark:text-cyan-300'
+                        }
                       >
                         Terms of Service
                       </button>
@@ -1092,7 +1446,11 @@ export default function RoamAuthForm({
                             'community-guidelines'
                           )
                         }
-                        className="font-semibold text-cyan-700 underline underline-offset-2 transition hover:text-cyan-600 focus-visible:rounded-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-500 dark:text-cyan-300"
+                        className={
+                          isInvitationPresentation
+                            ? invitationAuthClasses.legalLink
+                            : 'font-semibold text-cyan-700 underline underline-offset-2 transition hover:text-cyan-600 focus-visible:rounded-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-500 dark:text-cyan-300'
+                        }
                       >
                         Community Guidelines
                       </button>
@@ -1101,7 +1459,13 @@ export default function RoamAuthForm({
                   </div>
                 </div>
 
-                <p className="border-t border-zinc-200 pt-3 text-xs leading-5 text-zinc-500 dark:border-zinc-800 dark:text-zinc-400">
+                <p
+                  className={
+                    isInvitationPresentation
+                      ? invitationAuthClasses.privacyText
+                      : 'border-t border-zinc-200 pt-3 text-xs leading-5 text-zinc-500 dark:border-zinc-800 dark:text-zinc-400'
+                  }
+                >
                   By creating an account, you acknowledge Roam&apos;s{' '}
                   <button
                     type="button"
@@ -1110,7 +1474,11 @@ export default function RoamAuthForm({
                         'privacy'
                       )
                     }
-                    className="font-semibold text-cyan-700 underline underline-offset-2 transition hover:text-cyan-600 focus-visible:rounded-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-500 dark:text-cyan-300"
+                    className={
+                      isInvitationPresentation
+                        ? invitationAuthClasses.legalLink
+                        : 'font-semibold text-cyan-700 underline underline-offset-2 transition hover:text-cyan-600 focus-visible:rounded-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-500 dark:text-cyan-300'
+                    }
                   >
                     Privacy Policy
                   </button>
@@ -1120,7 +1488,11 @@ export default function RoamAuthForm({
             ) : (
               <p
                 role="alert"
-                className="text-xs leading-5 text-amber-700 dark:text-amber-300"
+                className={
+                  isInvitationPresentation
+                    ? invitationAuthClasses.legalUnavailable
+                    : 'text-xs leading-5 text-amber-700 dark:text-amber-300'
+                }
               >
                 Account registration is temporarily unavailable because Roam&apos;s public legal policy links are not configured.
               </p>
@@ -1140,18 +1512,33 @@ export default function RoamAuthForm({
               )
             )
           }
-          className={`min-h-12 w-full rounded-xl px-4 py-3 text-sm font-semibold text-white shadow-lg transition-all ${
-            busy ||
-            (
-              isSignUp &&
-              (
-                !legalAccepted ||
-                !legalLinksAvailable
-              )
-            )
-              ? 'cursor-not-allowed bg-zinc-400 dark:bg-zinc-600'
-              : 'bg-gradient-to-r from-cyan-500 to-indigo-600 shadow-cyan-500/20 hover:-translate-y-0.5 hover:from-cyan-400 hover:to-indigo-500'
-          }`}
+          className={
+            isInvitationPresentation
+              ? `${invitationAuthClasses.submitButton} ${
+                  busy ||
+                  (
+                    isSignUp &&
+                    (
+                      !legalAccepted ||
+                      !legalLinksAvailable
+                    )
+                  )
+                    ? invitationAuthClasses.submitDisabled
+                    : invitationAuthClasses.submitEnabled
+                }`
+              : `min-h-12 w-full rounded-xl px-4 py-3 text-sm font-semibold text-white shadow-lg transition-all ${
+                  busy ||
+                  (
+                    isSignUp &&
+                    (
+                      !legalAccepted ||
+                      !legalLinksAvailable
+                    )
+                  )
+                    ? 'cursor-not-allowed bg-zinc-400 dark:bg-zinc-600'
+                    : 'bg-gradient-to-r from-cyan-500 to-indigo-600 shadow-cyan-500/20 hover:-translate-y-0.5 hover:from-cyan-400 hover:to-indigo-500'
+                }`
+          }
         >
           {loading
             ? 'Processing...'
@@ -1190,7 +1577,11 @@ export default function RoamAuthForm({
           handleForgotPassword
         }
         disabled={busy}
-        className="mt-5 block min-h-11 w-full rounded-xl text-center text-sm font-medium text-zinc-600 underline-offset-4 transition hover:bg-zinc-100 hover:underline disabled:cursor-not-allowed disabled:opacity-60 dark:text-zinc-400 dark:hover:bg-zinc-900"
+        className={
+          isInvitationPresentation
+            ? invitationAuthClasses.forgotPassword
+            : 'mt-5 block min-h-11 w-full rounded-xl text-center text-sm font-medium text-zinc-600 underline-offset-4 transition hover:bg-zinc-100 hover:underline disabled:cursor-not-allowed disabled:opacity-60 dark:text-zinc-400 dark:hover:bg-zinc-900'
+        }
       >
         {resetLoading
           ? 'Sending reset link...'
@@ -1201,7 +1592,11 @@ export default function RoamAuthForm({
         <div
           role="alert"
           aria-live="polite"
-          className="mt-5 rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm leading-6 text-red-700 dark:border-red-900/50 dark:bg-red-950/40 dark:text-red-300"
+          className={
+            isInvitationPresentation
+              ? invitationAuthClasses.errorNotice
+              : 'mt-5 rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm leading-6 text-red-700 dark:border-red-900/50 dark:bg-red-950/40 dark:text-red-300'
+          }
         >
           <span className="font-medium">
             Something went
@@ -1215,7 +1610,11 @@ export default function RoamAuthForm({
         <div
           role="status"
           aria-live="polite"
-          className="mt-5 rounded-2xl border border-green-200 bg-green-50 px-4 py-3 text-sm leading-6 text-green-700 dark:border-green-900/50 dark:bg-green-950/40 dark:text-green-300"
+          className={
+            isInvitationPresentation
+              ? invitationAuthClasses.successNotice
+              : 'mt-5 rounded-2xl border border-green-200 bg-green-50 px-4 py-3 text-sm leading-6 text-green-700 dark:border-green-900/50 dark:bg-green-950/40 dark:text-green-300'
+          }
         >
           {successMessage}
         </div>
@@ -1313,7 +1712,7 @@ function getPublicLegalBaseUrl():
 
     if (
       parsed.protocol !==
-      'https:' &&
+        'https:' &&
       !(
         process.env.NODE_ENV !==
           'production' &&
@@ -1375,6 +1774,51 @@ function isLegalPolicyPayload(
   )
 }
 
+// Recognize only exact canonical public campaign continuation
+// paths. This helper is safe during both server and client
+// rendering and does not depend on window.
+
+function isPublicCampaignContinuationPath(
+  value: string | null
+): boolean {
+  if (
+    typeof value !== 'string' ||
+    !value
+  ) {
+    return false
+  }
+
+  const segments =
+    value.split('/')
+
+  if (
+    segments.length !== 5
+  ) {
+    return false
+  }
+
+  const slug =
+    segments[3]
+
+  if (
+    !slug ||
+    slug.length >
+      INVITATION_CAMPAIGN_LIMITS.slug ||
+    !INVITATION_CAMPAIGN_PATTERNS.slug.test(
+      slug
+    )
+  ) {
+    return false
+  }
+
+  return (
+    value ===
+    INVITATION_CAMPAIGN_ROUTES.continue(
+      slug
+    )
+  )
+}
+
 function normalizeInternalPath(
   value: unknown
 ): string | null {
@@ -1432,7 +1876,7 @@ function containsControlCharacters(
   for (
     let index = 0;
     index <
-    value.length;
+      value.length;
     index += 1
   ) {
     const characterCode =
@@ -1480,9 +1924,6 @@ function getAuthenticationErrorMessage({
       ) ||
       normalizedSignUpMessage.includes(
         'already exists'
-      ) ||
-      normalizedSignUpMessage.includes(
-        'user already'
       )
     )
   ) {

@@ -1,4 +1,3 @@
-
 import type { Metadata } from 'next'
 import Link from 'next/link'
 import { Headphones } from 'lucide-react'
@@ -286,7 +285,10 @@ export default async function EditionsLibraryPage() {
   }
 
   return (
-    <main className="relative min-h-screen overflow-x-clip bg-[#070809] text-[#f5f3ef]">
+    <main
+      data-roam-edition-analytics-scope="library"
+      className="relative min-h-screen overflow-x-clip bg-[#070809] text-[#f5f3ef]"
+    >
       {/* =================================================
           EDITIONS LIBRARY — ROAM VISUAL ATMOSPHERE
 
@@ -312,9 +314,16 @@ export default async function EditionsLibraryPage() {
       {/* =================================================
           EDITIONS LIBRARY — BUSINESS ANALYTICS
 
+          Supports anonymous and authenticated visitors.
+
           Tracks:
           1. Library page views
           2. Edition selection clicks
+          3. Back to Roam clicks
+          4. Archive share interaction clicks
+
+          Existing analytics component remains the single
+          instrumentation entry point for this page.
 
           No visual output and no modification to
           existing server-rendered edition content.
@@ -337,6 +346,7 @@ export default async function EditionsLibraryPage() {
           <div className="mb-11 flex flex-wrap items-center justify-between gap-4">
             <Link
               href="/"
+              data-roam-edition-analytics-event="editions_library_back_clicked"
               className="group inline-flex min-h-11 items-center gap-2 text-xs font-semibold uppercase tracking-[0.2em] text-[#d2ab86] transition hover:text-[#f1d0af] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#d2ab86]"
             >
               <span
@@ -355,6 +365,9 @@ export default async function EditionsLibraryPage() {
                 Shares the public /editions URL.
                 Native share / copy-link behavior is handled
                 by the dedicated client component.
+
+                The analytics marker observes the interaction
+                without modifying the sharing implementation.
                 ================================================= */}
 
             <div className="flex flex-wrap items-center gap-3 sm:gap-4">
@@ -362,11 +375,16 @@ export default async function EditionsLibraryPage() {
                 The Archive
               </span>
 
-              <ShareEditionLink
-                path="/editions"
-                title="The Roam Library"
-                description="Explore the Roam Editions editorial archive."
-              />
+              <div
+                className="contents"
+                data-roam-edition-analytics-event="editions_library_share_clicked"
+              >
+                <ShareEditionLink
+                  path="/editions"
+                  title="The Roam Library"
+                  description="Explore the Roam Editions editorial archive."
+                />
+              </div>
             </div>
           </div>
 

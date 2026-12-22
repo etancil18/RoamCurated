@@ -1,22 +1,23 @@
-
 'use client'
 
 import {
   useEffect,
+  useId,
   useMemo,
   useRef,
   useState,
-  useTransition,
 } from 'react'
+
 import type {
-  ChangeEvent,
   ReactNode,
 } from 'react'
+
 import {
   AlertCircle,
   Building2,
   Check,
   CheckCircle2,
+  ChevronDown,
   ImageIcon,
   Loader2,
   MapPin,
@@ -271,14 +272,62 @@ export type CollectionItemPickerProps = {
 
 type Feedback =
   | {
-      type: 'success' | 'error'
+      type:
+        | 'success'
+        | 'error'
+        | 'info'
+
       message: string
     }
   | null
 
+type SearchState =
+  | {
+      query: string
+      status: 'loading'
+    }
+  | {
+      query: string
+      status: 'success'
+      candidates:
+        CollectionItemPickerCandidate[]
+    }
+  | {
+      query: string
+      status: 'error'
+      message: string
+    }
+  | null
+
+type PendingOperation =
+  | 'add-items'
+  | 'suggest-place'
+  | null
+
+type SuggestPlaceAction = NonNullable<
+  CollectionItemPickerProps['suggestPlaceAction']
+>
+
+type SuggestPlaceInput =
+  Parameters<SuggestPlaceAction>[0]
+
 const DEFAULT_SELECTION_LIMIT = 25
+
+/*
+ * Match the existing owner-scoped Collection venue
+ * addition action's maximum submission size.
+ */
+const MAXIMUM_SELECTION_LIMIT = 25
+
 const MINIMUM_SEARCH_LENGTH = 2
+
 const SEARCH_DEBOUNCE_MS = 300
+
+const EMPTY_EXISTING_ITEM_IDS:
+  readonly string[] = []
+
+const EMPTY_CANDIDATES:
+  CollectionItemPickerCandidate[] = []
 
 const TYPE_OPTIONS: Array<{
   value:
@@ -293,15 +342,70 @@ const TYPE_OPTIONS: Array<{
 ]
 
 /* =========================================================
+ * Collection editor presentation
+ * ======================================================= */
+
+const PRIMARY_BUTTON_CLASS =
+  'inline-flex min-h-12 items-center justify-center gap-2 rounded-full bg-white px-5 py-3 text-sm font-semibold text-black transition hover:bg-neutral-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-4 focus-visible:ring-offset-black disabled:cursor-not-allowed disabled:opacity-40'
+
+const SECONDARY_BUTTON_CLASS =
+  'inline-flex min-h-11 items-center justify-center gap-2 rounded-full border border-neutral-700 px-4 py-2.5 text-sm font-medium text-neutral-300 transition hover:border-neutral-500 hover:bg-neutral-900 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60 disabled:cursor-not-allowed disabled:opacity-40'
+
+const TEXT_BUTTON_CLASS =
+  'inline-flex min-h-11 items-center justify-center gap-2 rounded-lg px-2 py-2 text-xs font-medium text-neutral-400 transition hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60 disabled:cursor-not-allowed disabled:opacity-40'
+
+/* =========================================================
  * Main component
  * ======================================================= */
 
-export default function CollectionItemPicker({
+export default function CollectionItemPicker(
+  props: CollectionItemPickerProps
+) {
+  const normalizedCollectionId =
+    normalizeIdentifier(
+      props.collectionId
+    )
+
+  if (!normalizedCollectionId) {
+    return (
+      <InvalidCollectionState
+        className={
+          props.className ?? ''
+        }
+      />
+    )
+  }
+
+  /*
+   * Establish an independent picker session whenever
+   * the parent Collection changes.
+   *
+   * Search results, selected source IDs and mutation
+   * state must not carry into another Collection.
+   */
+  return (
+    <CollectionItemPickerSession
+      key={normalizedCollectionId}
+      {...props}
+      collectionId={
+        normalizedCollectionId
+      }
+    />
+  )
+}
+
+/* =========================================================
+ * Collection-specific picker session
+ * ======================================================= */
+
+function CollectionItemPickerSession({
   collectionId,
-  existingItemIds = [],
+  existingItemIds =
+    EMPTY_EXISTING_ITEM_IDS,
   addItemsAction,
   searchItemsAction,
   title = 'Add collection items',
+  description,
   initialType = 'all',
   selectionLimit =
     DEFAULT_SELECTION_LIMIT,
@@ -313,8 +417,23 @@ export default function CollectionItemPicker({
   suggestPlaceAction,
   className = '',
 }: CollectionItemPickerProps) {
+  const headingId = useId()
+
+  const searchInputRef =
+    useRef<HTMLInputElement | null>(
+      null
+    )
+
+  const latestSearchIdRef =
+    useRef(0)
+
+  const mutationLockRef =
+    useRef<PendingOperation>(null)
+
   const normalizedCollectionId =
-    normalizeIdentifier(collectionId)
+    normalizeIdentifier(
+      collectionId
+    )
 
   const normalizedSelectionLimit =
     normalizeSelectionLimit(
@@ -334,6 +453,7 @@ export default function CollectionItemPicker({
                 value !== null
             )
         ),
+
       [existingItemIds]
     )
 
@@ -343,23 +463,21 @@ export default function CollectionItemPicker({
   ] = useState('')
 
   const normalizedQuery =
-    normalizeSearchText(query)
+    normalizeSearchText(
+      query
+    )
 
   const [
-    candidates,
-    setCandidates,
-  ] = useState<
-    CollectionItemPickerCandidate[]
-  >([])
+    searchState,
+    setSearchState,
+  ] = useState<SearchState>(
+    null
+  )
 
-  const normalizedCandidates =
-    useMemo(
-      () =>
-        normalizeCandidates(
-          candidates
-        ),
-      [candidates]
-    )
+  const [
+    searchRetryVersion,
+    setSearchRetryVersion,
+  ] = useState(0)
 
   const [
     activeType,
@@ -375,13 +493,15 @@ export default function CollectionItemPicker({
       : 'all'
   )
 
-  const [
-    selectedIds,
-    setSelectedIds,
-  ] = useState<Set<string>>(
-    () => new Set()
-  )
-
+  /*
+   * A single ordered source of truth for selections.
+   *
+   * Candidates remain selected across independent
+   * search queries.
+   *
+   * Do not sort this array alphabetically. Selection
+   * order reflects the creator's intended starting order.
+   */
   const [
     selectedItems,
     setSelectedItems,
@@ -389,30 +509,182 @@ export default function CollectionItemPicker({
     CollectionItemPickerCandidate[]
   >([])
 
+  /*
+   * Retain successful source IDs locally until the
+   * parent Collection's authoritative existingItemIds
+   * acknowledge them.
+   *
+   * This prevents repeated addition attempts while a
+   * parent router refresh is completing.
+   */
+  const [
+    confirmedAddedIds,
+    setConfirmedAddedIds,
+  ] = useState<Set<string>>(
+    () => new Set()
+  )
+
   const [
     feedback,
     setFeedback,
-  ] = useState<Feedback>(null)
-
-  const [
-    searchError,
-    setSearchError,
-  ] = useState<string | null>(
+  ] = useState<Feedback>(
     null
   )
 
   const [
-    isSearching,
-    setIsSearching,
-  ] = useState(false)
+    pendingOperation,
+    setPendingOperation,
+  ] = useState<PendingOperation>(
+    null
+  )
 
-  const [
-    isPending,
-    startTransition,
-  ] = useTransition()
+  const isPending =
+    pendingOperation ===
+    'add-items'
 
-  const latestSearchIdRef =
-    useRef(0)
+  const isSuggesting =
+    pendingOperation ===
+    'suggest-place'
+
+  const isBusy =
+    disabled ||
+    pendingOperation !== null
+
+  /* =======================================================
+   * Existing-item reconciliation
+   * ===================================================== */
+
+  useEffect(() => {
+    let requiresReconciliation =
+      false
+
+    for (
+      const itemId of
+      confirmedAddedIds
+    ) {
+      if (
+        existingIds.has(
+          itemId
+        )
+      ) {
+        requiresReconciliation =
+          true
+
+        break
+      }
+    }
+
+    if (
+      !requiresReconciliation
+    ) {
+      return
+    }
+
+    setConfirmedAddedIds(
+      (current) => {
+        const next =
+          new Set(current)
+
+        for (
+          const itemId of
+          existingIds
+        ) {
+          next.delete(
+            itemId
+          )
+        }
+
+        return next
+      }
+    )
+  }, [
+    confirmedAddedIds,
+    existingIds,
+  ])
+
+  const unavailableIds =
+    useMemo(
+      () =>
+        new Set([
+          ...existingIds,
+          ...confirmedAddedIds,
+        ]),
+
+      [
+        existingIds,
+        confirmedAddedIds,
+      ]
+    )
+
+  /*
+   * Remove selections that have subsequently become
+   * part of the authoritative Collection.
+   *
+   * Never remove unrelated selections during a search
+   * or an ordinary parent re-render.
+   */
+  useEffect(() => {
+    setSelectedItems(
+      (current) => {
+        const next =
+          current.filter(
+            (candidate) =>
+              !unavailableIds.has(
+                candidate.id
+              )
+          )
+
+        return next.length ===
+          current.length
+          ? current
+          : next
+      }
+    )
+  }, [unavailableIds])
+
+  const selectedCandidates =
+    useMemo(
+      () =>
+        selectedItems.filter(
+          (candidate) =>
+            !unavailableIds.has(
+              candidate.id
+            )
+        ),
+
+      [
+        selectedItems,
+        unavailableIds,
+      ]
+    )
+
+  const selectedIds =
+    useMemo(
+      () =>
+        new Set(
+          selectedCandidates.map(
+            (candidate) =>
+              candidate.id
+          )
+        ),
+
+      [selectedCandidates]
+    )
+
+  const selectionCount =
+    selectedCandidates.length
+
+  const selectionLimitReached =
+    selectionCount >=
+    normalizedSelectionLimit
+
+  const selectionExceedsLimit =
+    selectionCount >
+    normalizedSelectionLimit
+
+  /* =======================================================
+   * Debounced Collection-item search
+   * ===================================================== */
 
   useEffect(() => {
     if (
@@ -422,101 +694,127 @@ export default function CollectionItemPicker({
     ) {
       latestSearchIdRef.current += 1
 
-      setCandidates([])
-      setSearchError(null)
-      setIsSearching(false)
+      setSearchState(
+        null
+      )
 
       return
     }
 
     const searchId =
-      latestSearchIdRef.current + 1
+      latestSearchIdRef.current +
+      1
 
     latestSearchIdRef.current =
       searchId
 
     let cancelled = false
 
+    /*
+     * Establish the loading state before the debounce
+     * interval begins so the previous query's results
+     * never appear as matches for a new query.
+     */
+    setSearchState({
+      query:
+        normalizedQuery,
+
+      status:
+        'loading',
+    })
+
     const timeoutId =
       window.setTimeout(
-        () => {
-          if (cancelled) {
+        async () => {
+          if (
+            cancelled ||
+            latestSearchIdRef.current !==
+              searchId
+          ) {
             return
           }
 
-          setIsSearching(true)
-          setSearchError(null)
+          try {
+            const result =
+              await searchItemsAction({
+                collectionId:
+                  normalizedCollectionId,
 
-          void searchItemsAction({
-            collectionId:
-              normalizedCollectionId,
-            query:
-              normalizedQuery,
-          })
-            .then((result) => {
-              if (
-                cancelled ||
-                latestSearchIdRef.current !==
-                  searchId
-              ) {
-                return
-              }
+                query:
+                  normalizedQuery,
+              })
 
-              if (!result.success) {
-                setCandidates([])
-                setSearchError(
+            if (
+              cancelled ||
+              latestSearchIdRef.current !==
+                searchId
+            ) {
+              return
+            }
+
+            if (
+              result.success === false
+            ) {
+              setSearchState({
+                query:
+                  normalizedQuery,
+
+                status:
+                  'error',
+
+                message:
                   normalizeFeedbackMessage(
                     result.error
                   ) ??
-                    'Available items could not be searched.'
-                )
+                  'Available items could not be searched.',
+              })
 
-                return
-              }
+              return
+            }
 
-              const nextCandidates =
-                normalizeCandidates(
-                  result.data
-                    .candidates
-                )
-
-              setCandidates(
-                nextCandidates
+            const nextCandidates =
+              normalizeCandidates(
+                result.data
+                  .candidates
               )
+
+            setSearchState({
+              query:
+                normalizedQuery,
+
+              status:
+                'success',
+
+              candidates:
+                nextCandidates,
             })
-            .catch(
-              (error: unknown) => {
-                if (
-                  cancelled ||
-                  latestSearchIdRef.current !==
-                    searchId
-                ) {
-                  return
-                }
+          } catch (error) {
+            if (
+              cancelled ||
+              latestSearchIdRef.current !==
+                searchId
+            ) {
+              return
+            }
 
-                console.error(
-                  '[CollectionItemPicker] Search action failed:',
-                  error
-                )
-
-                setCandidates([])
-                setSearchError(
-                  'Available items could not be searched. Try again.'
-                )
-              }
+            console.error(
+              '[CollectionItemPicker] Search action failed:',
+              error
             )
-            .finally(() => {
-              if (
-                !cancelled &&
-                latestSearchIdRef.current ===
-                  searchId
-              ) {
-                setIsSearching(
-                  false
-                )
-              }
+
+            setSearchState({
+              query:
+                normalizedQuery,
+
+              status:
+                'error',
+
+              message:
+                'Available items could not be searched. Try again.',
             })
+          }
         },
+
         SEARCH_DEBOUNCE_MS
       )
 
@@ -531,7 +829,20 @@ export default function CollectionItemPicker({
     normalizedCollectionId,
     normalizedQuery,
     searchItemsAction,
+    searchRetryVersion,
   ])
+
+  const currentSearchState =
+    searchState?.query ===
+      normalizedQuery
+      ? searchState
+      : null
+
+  const normalizedCandidates =
+    currentSearchState?.status ===
+      'success'
+      ? currentSearchState.candidates
+      : EMPTY_CANDIDATES
 
   const filteredCandidates =
     useMemo(
@@ -539,65 +850,234 @@ export default function CollectionItemPicker({
         filterCandidates({
           candidates:
             normalizedCandidates,
+
           activeType,
         }),
+
       [
         normalizedCandidates,
         activeType,
       ]
     )
 
-  const selectedCandidates =
-    useMemo(
-      () =>
-        selectedItems.filter(
-          (candidate) =>
-            selectedIds.has(
-              candidate.id
-            ) &&
-            !existingIds.has(
-              candidate.id
-            )
-        ),
-      [
-        selectedItems,
-        selectedIds,
-        existingIds,
-      ]
+  const searchError =
+    currentSearchState?.status ===
+      'error'
+      ? currentSearchState.message
+      : null
+
+  const isSearching =
+    normalizedQuery.length >=
+      MINIMUM_SEARCH_LENGTH &&
+    (
+      currentSearchState === null ||
+      currentSearchState.status ===
+        'loading'
     )
 
-  const isBusy =
-    disabled || isPending
+  /*
+   * The focused Collection venue picker currently has
+   * one ordinary type option.
+   *
+   * Avoid rendering a redundant filter when the
+   * results already consist exclusively of venues.
+   *
+   * Preserve the existing type-filter capability for
+   * callers supplying other supported item types.
+   */
+  const showTypeFilters =
+    TYPE_OPTIONS.length > 1 ||
+    (
+      activeType !== 'all' &&
+      activeType !== 'venue'
+    ) ||
+    normalizedCandidates.some(
+      (candidate) =>
+        candidate.item_type !==
+        'venue'
+    )
 
-  const selectionCount =
-    selectedCandidates.length
+  /* =======================================================
+   * Mutation coordination
+   * ===================================================== */
 
-  const selectionLimitReached =
-    selectionCount >=
-    normalizedSelectionLimit
+  function beginMutation(
+    operation: Exclude<
+      PendingOperation,
+      null
+    >
+  ): boolean {
+    if (
+      disabled ||
+      mutationLockRef.current !==
+        null
+    ) {
+      return false
+    }
+
+    mutationLockRef.current =
+      operation
+
+    setPendingOperation(
+      operation
+    )
+
+    setFeedback(null)
+
+    return true
+  }
+
+  function finishMutation(
+    operation: Exclude<
+      PendingOperation,
+      null
+    >
+  ) {
+    if (
+      mutationLockRef.current !==
+      operation
+    ) {
+      return
+    }
+
+    mutationLockRef.current =
+      null
+
+    setPendingOperation(
+      null
+    )
+  }
+
+  /* =======================================================
+   * Search interactions
+   * ===================================================== */
+
+  function updateQuery(
+    value: string
+  ) {
+    const nextNormalizedQuery =
+      normalizeSearchText(
+        value
+      )
+
+    /*
+     * Invalidate an earlier request immediately when
+     * the effective query changes.
+     *
+     * Do not invalidate a request merely because the
+     * creator changes capitalization or whitespace.
+     */
+    if (
+      nextNormalizedQuery !==
+      normalizedQuery
+    ) {
+      latestSearchIdRef.current += 1
+
+      setSearchState(
+        null
+      )
+    }
+
+    setQuery(value)
+  }
 
   function handleQueryChange(
-    event: ChangeEvent<HTMLInputElement>
+    value: string
   ) {
-    setQuery(event.target.value)
+    if (
+      isBusy ||
+      mutationLockRef.current !==
+        null
+    ) {
+      return
+    }
+
+    updateQuery(value)
 
     if (
-      feedback?.type === 'error'
+      feedback?.type ===
+      'error'
     ) {
       setFeedback(null)
     }
-
-    if (searchError) {
-      setSearchError(null)
-    }
   }
+
+  function clearQuery() {
+    if (
+      isBusy ||
+      mutationLockRef.current !==
+        null
+    ) {
+      return
+    }
+
+    handleQueryChange('')
+
+    searchInputRef.current?.focus()
+  }
+
+  function retrySearch() {
+    if (
+      isBusy ||
+      mutationLockRef.current !==
+        null ||
+      normalizedQuery.length <
+        MINIMUM_SEARCH_LENGTH
+    ) {
+      return
+    }
+
+    latestSearchIdRef.current += 1
+
+    setSearchState(null)
+
+    setSearchRetryVersion(
+      (current) =>
+        current + 1
+    )
+  }
+
+  function handleTypeChange(
+    value:
+      | CollectionItemPickerType
+      | 'all'
+  ) {
+    if (
+      isBusy ||
+      mutationLockRef.current !==
+        null
+    ) {
+      return
+    }
+
+    if (
+      !isPickerFilterType(
+        value
+      )
+    ) {
+      return
+    }
+
+    setActiveType(
+      value
+    )
+  }
+
+  /* =======================================================
+   * Candidate selection
+   * ===================================================== */
 
   function toggleCandidate(
     candidateId: string
   ) {
     if (
       isBusy ||
-      existingIds.has(candidateId)
+      mutationLockRef.current !==
+        null ||
+      isSearching ||
+      unavailableIds.has(
+        candidateId
+      )
     ) {
       return
     }
@@ -607,7 +1087,8 @@ export default function CollectionItemPicker({
     const candidate =
       normalizedCandidates.find(
         (item) =>
-          item.id === candidateId
+          item.id ===
+          candidateId
       )
 
     if (!candidate) {
@@ -615,24 +1096,16 @@ export default function CollectionItemPicker({
     }
 
     if (
-      selectedIds.has(candidateId)
-    ) {
-      setSelectedIds(
-        (current) => {
-          const next =
-            new Set(current)
-
-          next.delete(candidateId)
-
-          return next
-        }
+      selectedIds.has(
+        candidateId
       )
-
+    ) {
       setSelectedItems(
         (current) =>
           current.filter(
             (item) =>
-              item.id !== candidateId
+              item.id !==
+              candidateId
           )
       )
 
@@ -640,54 +1113,63 @@ export default function CollectionItemPicker({
     }
 
     if (
-      selectedIds.size >=
+      selectionCount >=
       normalizedSelectionLimit
     ) {
       setFeedback({
         type: 'error',
-        message: `You can add at most ${normalizedSelectionLimit} items at once.`,
+
+        message:
+          `You can add at most ${normalizedSelectionLimit} items at once.`,
       })
 
       return
     }
 
-    setSelectedIds(
-      (current) => {
-        const next =
-          new Set(current)
-
-        next.add(candidateId)
-
-        return next
-      }
-    )
-
     setSelectedItems(
-      (current) =>
-        normalizeCandidates([
-          ...current,
+      (current) => {
+        const eligibleCurrent =
+          current.filter(
+            (item) =>
+              !unavailableIds.has(
+                item.id
+              )
+          )
+
+        if (
+          eligibleCurrent.some(
+            (item) =>
+              item.id ===
+              candidateId
+          ) ||
+          eligibleCurrent.length >=
+            normalizedSelectionLimit
+        ) {
+          return eligibleCurrent
+        }
+
+        /*
+         * Preserve selection order rather than applying
+         * candidate search-result sorting here.
+         */
+        return [
+          ...eligibleCurrent,
           candidate,
-        ])
+        ]
+      }
     )
   }
 
   function removeSelectedCandidate(
     candidateId: string
   ) {
-    if (isBusy) {
+    if (
+      isBusy ||
+      mutationLockRef.current !==
+        null
+    ) {
       return
     }
-
-    setSelectedIds(
-      (current) => {
-        const next =
-          new Set(current)
-
-        next.delete(candidateId)
-
-        return next
-      }
-    )
 
     setSelectedItems(
       (current) =>
@@ -702,18 +1184,30 @@ export default function CollectionItemPicker({
   }
 
   function clearSelection() {
-    if (isBusy) {
+    if (
+      isBusy ||
+      mutationLockRef.current !==
+        null
+    ) {
       return
     }
 
-    setSelectedIds(new Set())
-    setSelectedItems([])
+    setSelectedItems(
+      []
+    )
+
     setFeedback(null)
   }
 
-  function handleSubmit() {
+  /* =======================================================
+   * Persist selected Collection items
+   * ===================================================== */
+
+  async function handleSubmit() {
     if (
       isBusy ||
+      mutationLockRef.current !==
+        null ||
       !normalizedCollectionId
     ) {
       return
@@ -725,6 +1219,7 @@ export default function CollectionItemPicker({
     ) {
       setFeedback({
         type: 'error',
+
         message:
           'Select at least one item before submitting.',
       })
@@ -732,143 +1227,327 @@ export default function CollectionItemPicker({
       return
     }
 
+    if (
+      selectedCandidates.length >
+      normalizedSelectionLimit
+    ) {
+      setFeedback({
+        type: 'error',
+
+        message:
+          `You can add at most ${normalizedSelectionLimit} items at once.`,
+      })
+
+      return
+    }
+
+    /*
+     * Capture the submitted selection independently
+     * of subsequent prop reconciliation.
+     */
+    const submittedCandidates =
+      [...selectedCandidates]
+
     const submittedIds =
-      selectedCandidates.map(
+      submittedCandidates.map(
         (candidate) =>
           candidate.id
       )
 
-    setFeedback(null)
+    const submittedIdSet =
+      new Set(
+        submittedIds
+      )
 
-    startTransition(() => {
-      void addItemsAction({
-        collectionId:
-          normalizedCollectionId,
+    if (
+      !beginMutation(
+        'add-items'
+      )
+    ) {
+      return
+    }
 
-        items:
-          selectedCandidates.map(
-            (candidate) => ({
-              itemType:
-                candidate.item_type,
-              itemId:
-                candidate.id,
-            })
-          ),
-      })
-        .then((result) => {
-          if (!result.success) {
-            const rejectedIds =
-              normalizeIdentifierList(
-                result.rejectedItemIds
-              )
+    try {
+      const result =
+        await addItemsAction({
+          collectionId:
+            normalizedCollectionId,
 
-            if (
-              rejectedIds.length >
-              0
-            ) {
-              const rejectedIdSet =
-                new Set(
-                  rejectedIds
-                )
+          items:
+            submittedCandidates.map(
+              (candidate) => ({
+                itemType:
+                  candidate.item_type,
 
-              setSelectedIds(
-                rejectedIdSet
-              )
-
-              setSelectedItems(
-                (current) =>
-                  current.filter(
-                    (candidate) =>
-                      rejectedIdSet.has(
-                        candidate.id
-                      )
-                  )
-              )
-            }
-
-            setFeedback({
-              type: 'error',
-              message:
-                normalizeFeedbackMessage(
-                  result.error
-                ) ??
-                'The selected items could not be added.',
-            })
-
-            return
-          }
-
-          const addedItemIds =
-            normalizeIdentifierList(
-              result.addedItemIds
-            )
-
-          const resolvedAddedIds =
-            addedItemIds.length > 0
-              ? addedItemIds
-              : submittedIds
-
-          setSelectedIds(
-            new Set()
-          )
-
-          setSelectedItems([])
-          setCandidates([])
-          setQuery('')
-          setSearchError(null)
-
-          setFeedback({
-            type: 'success',
-            message:
-              resolvedAddedIds.length ===
-              1
-                ? 'Item added to the collection.'
-                : `${resolvedAddedIds.length} items added to the collection.`,
-          })
-
-          onItemsAdded?.(
-            resolvedAddedIds
-          )
+                itemId:
+                  candidate.id,
+              })
+            ),
         })
-        .catch(
-          (error: unknown) => {
-            console.error(
-              '[CollectionItemPicker] Add-items action failed:',
-              error
+
+      if (
+        result.success === false
+      ) {
+        /*
+         * An unsuccessful response does not establish
+         * that any unlisted selection was added.
+         *
+         * Retain unconfirmed selected items rather than
+         * silently discarding them. Authoritative
+         * existingItemIds reconciliation removes items
+         * that are subsequently confirmed as present.
+         */
+        setFeedback({
+          type: 'error',
+
+          message:
+            normalizeFeedbackMessage(
+              result.error
+            ) ??
+            'The selected items could not be added.',
+        })
+
+        return
+      }
+
+      /*
+       * Preserve compatibility with the existing optional
+       * addedItemIds response contract.
+       *
+       * An omitted field retains the legacy successful
+       * batch assumption.
+       *
+       * An explicitly returned empty array, however,
+       * must not become a falsely successful addition
+       * of every submitted item.
+       *
+       * Only accept returned source IDs belonging to
+       * this submission.
+       */
+      const resolvedAddedIds =
+        result.addedItemIds === undefined
+          ? submittedIds
+          : normalizeIdentifierList(
+              result.addedItemIds
+            ).filter(
+              (itemId) =>
+                submittedIdSet.has(
+                  itemId
+                )
             )
 
-            setFeedback({
-              type: 'error',
-              message:
-                'The selected items could not be added. Refresh the page and try again.',
-            })
-          }
+      const resolvedAddedIdSet =
+        new Set(
+          resolvedAddedIds
         )
-    })
+
+      const addedCount =
+        resolvedAddedIds.length
+
+      const unconfirmedCount =
+        submittedIds.filter(
+          (itemId) =>
+            !resolvedAddedIdSet.has(
+              itemId
+            )
+        ).length
+
+      if (
+        addedCount === 0
+      ) {
+        setFeedback({
+          type: 'info',
+
+          message:
+            'No new items were confirmed as added. Refresh the Collection to review its current places.',
+        })
+
+        return
+      }
+
+      /*
+       * Retain successfully added source IDs while the
+       * parent Collection refreshes its authoritative
+       * item projection.
+       */
+      setConfirmedAddedIds(
+        (current) => {
+          const next =
+            new Set(current)
+
+          for (
+            const itemId of
+            resolvedAddedIds
+          ) {
+            next.add(
+              itemId
+            )
+          }
+
+          return next
+        }
+      )
+
+      /*
+       * Remove only successfully confirmed additions.
+       *
+       * Keep any unconfirmed selections available for
+       * review or a subsequent submission.
+       */
+      setSelectedItems(
+        (current) =>
+          current.filter(
+            (candidate) =>
+              !resolvedAddedIdSet.has(
+                candidate.id
+              )
+          )
+      )
+
+      if (
+        unconfirmedCount === 0
+      ) {
+        updateQuery('')
+      }
+
+      const successMessage =
+        addedCount === 1
+          ? 'Place added to the Collection.'
+          : `${addedCount.toLocaleString()} places added to the Collection.`
+
+      setFeedback({
+        type: 'success',
+
+        message:
+          unconfirmedCount > 0
+            ? `${successMessage} ${unconfirmedCount.toLocaleString()} ${
+                unconfirmedCount === 1
+                  ? 'selection remains'
+                  : 'selections remain'
+              } unconfirmed.`
+            : successMessage,
+      })
+
+      /*
+       * Consumer callbacks are independent of the
+       * authoritative addition result.
+       *
+       * A presentation callback failure must not turn
+       * a successful persisted mutation into an
+       * apparent addition failure.
+       */
+      try {
+        onItemsAdded?.(
+          resolvedAddedIds
+        )
+      } catch (callbackError) {
+        console.error(
+          '[CollectionItemPicker] Addition callback failed:',
+          callbackError
+        )
+      }
+    } catch (error) {
+      console.error(
+        '[CollectionItemPicker] Add-items action failed:',
+        error
+      )
+
+      setFeedback({
+        type: 'error',
+
+        message:
+          'The selected additions could not be verified. Your selections have been retained. Refresh the Collection before trying again.',
+      })
+    } finally {
+      finishMutation(
+        'add-items'
+      )
+    }
   }
+
+  /* =======================================================
+   * Missing-place suggestion coordination
+   *
+   * The existing suggestion server action and
+   * SuggestMissingPlaceForm retain their own domain
+   * validation and result contracts.
+   *
+   * This wrapper only prevents overlapping picker
+   * mutations.
+   * ===================================================== */
+
+  async function handleSuggestPlace(
+    input: SuggestPlaceInput
+  ): Promise<SuggestCreatorVenueResult> {
+    if (
+      !suggestPlaceAction
+    ) {
+      throw new Error(
+        'Place suggestions are unavailable.'
+      )
+    }
+
+    if (
+      !beginMutation(
+        'suggest-place'
+      )
+    ) {
+      throw new Error(
+        'Another Collection update is in progress.'
+      )
+    }
+
+    try {
+      return await suggestPlaceAction(
+        input
+      )
+    } finally {
+      finishMutation(
+        'suggest-place'
+      )
+    }
+  }
+
+  /* =======================================================
+   * Presentation
+   * ===================================================== */
 
   if (!normalizedCollectionId) {
     return (
       <InvalidCollectionState
-        className={className}
+        className={
+          className
+        }
       />
     )
   }
 
   return (
     <section
-      aria-labelledby="collection-item-picker-title"
+      aria-labelledby={
+        headingId
+      }
+      aria-busy={
+        pendingOperation !==
+        null
+      }
       className={[
-        'w-full min-w-0 overflow-hidden rounded-[1.75rem] border border-neutral-800/90 bg-neutral-950/75 text-white shadow-2xl shadow-black/20',
+        'w-full min-w-0 rounded-2xl border border-neutral-800 bg-neutral-950 text-white',
+
         className,
       ]
         .filter(Boolean)
         .join(' ')}
     >
       <PickerHeader
-        title={title}
-        candidateCount={
-          normalizedCandidates.length
+        headingId={
+          headingId
+        }
+        title={
+          title
+        }
+        description={
+          description
         }
         selectionCount={
           selectionCount
@@ -878,19 +1557,42 @@ export default function CollectionItemPicker({
         }
       />
 
-      <div className="border-b border-neutral-800/80 p-4 sm:p-5">
+      {/* ================================================
+          Search
+          ================================================ */}
+
+      <div className="px-3 pb-4 sm:px-4">
         <SearchAndFilters
-          query={query}
-          activeType={activeType}
-          disabled={isBusy}
+          inputRef={
+            searchInputRef
+          }
+          query={
+            query
+          }
+          activeType={
+            activeType
+          }
+          showTypeFilters={
+            showTypeFilters
+          }
+          disabled={
+            isBusy
+          }
           onQueryChange={
             handleQueryChange
           }
+          onClearQuery={
+            clearQuery
+          }
           onTypeChange={
-            setActiveType
+            handleTypeChange
           }
         />
       </div>
+
+      {/* ================================================
+          Selected places
+          ================================================ */}
 
       {selectedCandidates.length >
       0 ? (
@@ -898,17 +1600,39 @@ export default function CollectionItemPicker({
           candidates={
             selectedCandidates
           }
-          disabled={isBusy}
+          disabled={
+            isBusy
+          }
           onRemove={
             removeSelectedCandidate
+          }
+          onClear={
+            clearSelection
           }
         />
       ) : null}
 
-      <div className="min-w-0 p-4 sm:p-5">
+      {/* ================================================
+          Search results and feedback
+          ================================================ */}
+
+      <div className="min-w-0 px-3 pb-4 sm:px-4">
         {feedback ? (
           <PickerFeedback
-            feedback={feedback}
+            feedback={
+              feedback
+            }
+          />
+        ) : null}
+
+        {selectionExceedsLimit ? (
+          <PickerFeedback
+            feedback={{
+              type: 'error',
+
+              message:
+                `Remove selections until ${normalizedSelectionLimit} or fewer items remain.`,
+            }}
           />
         ) : null}
 
@@ -917,8 +1641,15 @@ export default function CollectionItemPicker({
             message={
               searchError
             }
+            disabled={
+              isBusy
+            }
+            onRetry={
+              retrySearch
+            }
             className={
-              feedback
+              feedback ||
+              selectionExceedsLimit
                 ? 'mt-4'
                 : ''
             }
@@ -926,7 +1657,8 @@ export default function CollectionItemPicker({
         ) : isSearching ? (
           <SearchLoadingState
             className={
-              feedback
+              feedback ||
+              selectionExceedsLimit
                 ? 'mt-4'
                 : ''
             }
@@ -939,7 +1671,8 @@ export default function CollectionItemPicker({
               activeType
             }
             className={
-              feedback
+              feedback ||
+              selectionExceedsLimit
                 ? 'mt-4'
                 : ''
             }
@@ -952,97 +1685,161 @@ export default function CollectionItemPicker({
               activeType
             }
             className={
-              feedback
+              feedback ||
+              selectionExceedsLimit
                 ? 'mt-4'
                 : ''
             }
           />
         ) : (
-          <ul
-            aria-label="Available collection items"
-            aria-busy={
-              isPending ||
-              isSearching
-            }
-            className={[
-              'grid min-w-0 gap-3 md:grid-cols-2',
-              feedback
+          <div
+            className={
+              feedback ||
+              selectionExceedsLimit
                 ? 'mt-4'
-                : '',
-            ]
-              .filter(Boolean)
-              .join(' ')}
+                : ''
+            }
           >
-            {filteredCandidates.map(
-              (candidate) => {
-                const alreadyAdded =
-                  existingIds.has(
-                    candidate.id
-                  )
+            <div className="mb-1 flex items-center justify-between gap-3">
+              <p
+                role="status"
+                aria-live="polite"
+                className="text-xs text-neutral-400"
+              >
+                {filteredCandidates.length.toLocaleString()}
+                {' '}
+                {
+                  filteredCandidates.length === 1
+                    ? 'result'
+                    : 'results'
+                }
+              </p>
 
-                const selected =
-                  selectedIds.has(
-                    candidate.id
-                  )
+              {selectionLimitReached ? (
+                <p className="text-xs text-neutral-400">
+                  Selection limit reached
+                </p>
+              ) : null}
+            </div>
 
-                const selectionDisabled =
-                  isBusy ||
-                  alreadyAdded ||
-                  (
-                    selectionLimitReached &&
-                    !selected
-                  )
-
-                return (
-                  <li
-                    key={`${candidate.item_type}:${candidate.id}`}
-                    className="min-w-0"
-                  >
-                    <CandidateCard
-                      candidate={
-                        candidate
-                      }
-                      selected={
-                        selected
-                      }
-                      alreadyAdded={
-                        alreadyAdded
-                      }
-                      disabled={
-                        selectionDisabled
-                      }
-                      onToggle={() =>
-                        toggleCandidate(
-                          candidate.id
-                        )
-                      }
-                    />
-                  </li>
-                )
+            <ul
+              aria-label="Available collection items"
+              aria-busy={
+                isPending ||
+                isSearching
               }
-            )}
-          </ul>
+              className="min-w-0 divide-y divide-neutral-800/80"
+            >
+              {filteredCandidates.map(
+                (candidate) => {
+                  const alreadyAdded =
+                    unavailableIds.has(
+                      candidate.id
+                    )
+
+                  const selected =
+                    selectedIds.has(
+                      candidate.id
+                    )
+
+                  const selectionDisabled =
+                    isBusy ||
+                    alreadyAdded ||
+                    (
+                      selectionLimitReached &&
+                      !selected
+                    )
+
+                  return (
+                    <li
+                      key={`${candidate.item_type}:${candidate.id}`}
+                      className="min-w-0"
+                    >
+                      <CandidateCard
+                        candidate={
+                          candidate
+                        }
+                        selected={
+                          selected
+                        }
+                        alreadyAdded={
+                          alreadyAdded
+                        }
+                        disabled={
+                          selectionDisabled
+                        }
+                        onToggle={() =>
+                          toggleCandidate(
+                            candidate.id
+                          )
+                        }
+                      />
+                    </li>
+                  )
+                }
+              )}
+            </ul>
+          </div>
         )}
       </div>
 
-      {/* Missing-place suggestions are separate from
-          canonical venue search and multi-selection. */}
+      {/* ================================================
+          Missing-place suggestions
+
+          Preserve the existing suggestion functionality,
+          but remove it from the ordinary search flow until
+          the creator intentionally opens it.
+          ================================================ */}
+
       {suggestPlaceAction &&
       suggestionCity?.trim() ? (
-        <div className="px-4 pb-5 sm:px-5">
-          <SuggestMissingPlaceForm
-            collectionId={
-              normalizedCollectionId
-            }
-            city={suggestionCity}
-            searchQuery={query}
-            disabled={isBusy}
-            suggestPlaceAction={
-              suggestPlaceAction
-            }
-          />
+        <div className="border-t border-neutral-800/80 px-3 py-2 sm:px-4">
+          <details className="group min-w-0">
+            <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-3 rounded-lg px-1 py-2 text-sm font-medium text-neutral-300 transition hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60 [&::-webkit-details-marker]:hidden">
+              <span className="flex min-w-0 items-center gap-2">
+                <Plus
+                  aria-hidden="true"
+                  className="h-4 w-4 shrink-0 text-neutral-400"
+                />
+
+                <span className="break-words">
+                  Can't find a place?
+                </span>
+              </span>
+
+              <ChevronDown
+                aria-hidden="true"
+                className="h-4 w-4 shrink-0 text-neutral-500 transition-transform group-open:rotate-180"
+              />
+            </summary>
+
+            <div className="min-w-0 pb-3 pt-2">
+              <SuggestMissingPlaceForm
+                collectionId={
+                  normalizedCollectionId
+                }
+                city={
+                  suggestionCity
+                }
+                searchQuery={
+                  query
+                }
+                disabled={
+                  disabled ||
+                  isPending
+                }
+                suggestPlaceAction={
+                  handleSuggestPlace
+                }
+              />
+            </div>
+          </details>
         </div>
       ) : null}
+
+      {/* ================================================
+          Addition controls
+          ================================================ */}
 
       <PickerFooter
         selectionCount={
@@ -1051,16 +1848,28 @@ export default function CollectionItemPicker({
         selectionLimit={
           normalizedSelectionLimit
         }
-        isPending={isPending}
-        disabled={disabled}
-        submitLabel={submitLabel}
+        isPending={
+          isPending
+        }
+        isSuggesting={
+          isSuggesting
+        }
+        disabled={
+          disabled
+        }
+        submitLabel={
+          submitLabel
+        }
         showCancel={
           typeof onCancel ===
           'function'
         }
-        onClear={clearSelection}
-        onCancel={onCancel}
-        onSubmit={handleSubmit}
+        onCancel={
+          onCancel
+        }
+        onSubmit={() =>
+          void handleSubmit()
+        }
       />
     </section>
   )
@@ -1071,91 +1880,48 @@ export default function CollectionItemPicker({
  * ======================================================= */
 
 function PickerHeader({
+  headingId,
   title,
-  candidateCount,
+  description,
   selectionCount,
   selectionLimit,
 }: {
+  headingId: string
   title: string
-  candidateCount: number
+  description?: string
   selectionCount: number
   selectionLimit: number
 }) {
   return (
-    <header className="flex min-w-0 flex-col gap-4 border-b border-neutral-800/80 px-4 py-4 sm:flex-row sm:items-start sm:justify-between sm:px-5">
+    <header className="flex min-w-0 items-start justify-between gap-3 px-3 pb-4 pt-4 sm:px-4">
       <div className="min-w-0">
-        <p className="text-xs font-semibold uppercase tracking-[0.2em] text-indigo-400">
-          Collection contents
-        </p>
-
         <h2
-          id="collection-item-picker-title"
-          className="mt-1 break-words text-lg font-semibold text-white"
+          id={
+            headingId
+          }
+          className="break-words text-base font-semibold tracking-tight text-white sm:text-lg"
         >
           {title}
         </h2>
 
-        <p className="mt-1 max-w-xl text-sm leading-6 text-neutral-500">
-          Search and select multiple
-          places. Your selections stay
-          saved while you keep
-          searching.
-        </p>
+        {description?.trim() ? (
+          <p className="mt-1 break-words text-xs leading-5 text-neutral-400">
+            {description}
+          </p>
+        ) : null}
       </div>
 
-      <div className="flex shrink-0 flex-wrap gap-2">
-        <MetricBadge
-          label="Results"
-          value={candidateCount}
-        />
-
-        <MetricBadge
-          label="Selected"
-          value={`${selectionCount}/${selectionLimit}`}
-          highlighted={
-            selectionCount > 0
-          }
-        />
-      </div>
+      {selectionCount > 0 ? (
+        <span
+          role="status"
+          className="shrink-0 rounded-full bg-neutral-900 px-3 py-1.5 text-xs font-medium tabular-nums text-neutral-300"
+        >
+          {selectionCount}
+          /
+          {selectionLimit}
+        </span>
+      ) : null}
     </header>
-  )
-}
-
-function MetricBadge({
-  label,
-  value,
-  highlighted = false,
-}: {
-  label: string
-  value: number | string
-  highlighted?: boolean
-}) {
-  return (
-    <div
-      className={[
-        'rounded-xl border px-3 py-2 text-center',
-        highlighted
-          ? 'border-indigo-500/30 bg-indigo-500/10'
-          : 'border-neutral-800 bg-black/30',
-      ].join(' ')}
-    >
-      <p
-        className={[
-          'text-sm font-semibold',
-          highlighted
-            ? 'text-indigo-200'
-            : 'text-white',
-        ].join(' ')}
-      >
-        {typeof value === 'number'
-          ? value.toLocaleString()
-          : value}
-      </p>
-
-      <p className="mt-0.5 text-[9px] font-semibold uppercase tracking-[0.14em] text-neutral-600">
-        {label}
-      </p>
-    </div>
   )
 }
 
@@ -1164,20 +1930,33 @@ function MetricBadge({
  * ======================================================= */
 
 function SearchAndFilters({
+  inputRef,
   query,
   activeType,
+  showTypeFilters,
   disabled,
   onQueryChange,
+  onClearQuery,
   onTypeChange,
 }: {
+  inputRef: React.Ref<HTMLInputElement>
+
   query: string
+
   activeType:
     | CollectionItemPickerType
     | 'all'
+
+  showTypeFilters: boolean
+
   disabled: boolean
+
   onQueryChange: (
-    event: ChangeEvent<HTMLInputElement>
+    value: string
   ) => void
+
+  onClearQuery: () => void
+
   onTypeChange: (
     value:
       | CollectionItemPickerType
@@ -1185,46 +1964,62 @@ function SearchAndFilters({
   ) => void
 }) {
   return (
-    <div className="space-y-4">
-      <label className="relative block min-w-0">
-        <span className="sr-only">
-          Search available collection
-          items
-        </span>
+    <div className="space-y-3">
+      <div className="relative min-w-0">
+        <label className="sr-only">
+          Search available Collection items
+
+          <input
+            type="text"
+            tabIndex={-1}
+            aria-hidden="true"
+            className="hidden"
+            readOnly
+          />
+        </label>
 
         <Search
           aria-hidden="true"
-          className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-neutral-600"
+          className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-neutral-500"
         />
 
         <input
+          ref={
+            inputRef
+          }
           type="search"
-          value={query}
-          disabled={disabled}
-          onChange={onQueryChange}
+          aria-label="Search available Collection items"
+          value={
+            query
+          }
+          disabled={
+            disabled
+          }
+          onChange={(
+            event
+          ) =>
+            onQueryChange(
+              event.target.value
+            )
+          }
           autoComplete="off"
+          autoCorrect="off"
           spellCheck={false}
           placeholder="Search places by name"
-          className="w-full min-w-0 rounded-xl border border-neutral-800 bg-black py-2.5 pl-10 pr-10 text-base text-white outline-none transition placeholder:text-neutral-700 focus:border-cyan-500 focus-visible:ring-2 focus-visible:ring-cyan-400/40 disabled:cursor-not-allowed disabled:opacity-60 sm:text-sm"
+          className="min-h-12 w-full min-w-0 rounded-xl border border-neutral-800 bg-neutral-900/65 py-3 pl-11 pr-12 text-base text-white outline-none transition placeholder:text-neutral-500 focus:border-neutral-500 focus:ring-2 focus:ring-white/10 disabled:cursor-not-allowed disabled:opacity-50 sm:text-sm [&::-webkit-search-cancel-button]:appearance-none"
         />
 
         {query ? (
           <button
             type="button"
-            disabled={disabled}
-            onClick={() => {
-              const syntheticEvent = {
-                target: {
-                  value: '',
-                },
-              } as ChangeEvent<HTMLInputElement>
-
-              onQueryChange(
-                syntheticEvent
-              )
-            }}
+            disabled={
+              disabled
+            }
+            onClick={
+              onClearQuery
+            }
             aria-label="Clear search"
-            className="absolute right-2 top-1/2 inline-flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-full text-neutral-500 transition hover:bg-neutral-900 hover:text-white disabled:opacity-50"
+            className="absolute right-1 top-1/2 inline-flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full text-neutral-400 transition hover:bg-white/10 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60 disabled:opacity-40"
           >
             <X
               aria-hidden="true"
@@ -1232,44 +2027,77 @@ function SearchAndFilters({
             />
           </button>
         ) : null}
-      </label>
-
-      <div
-        role="group"
-        aria-label="Filter collection items by type"
-        className="flex min-w-0 flex-wrap gap-2"
-      >
-        {TYPE_OPTIONS.map(
-          (option) => {
-            const active =
-              option.value ===
-              activeType
-
-            return (
-              <button
-                key={option.value}
-                type="button"
-                disabled={disabled}
-                aria-pressed={active}
-                onClick={() =>
-                  onTypeChange(
-                    option.value
-                  )
-                }
-                className={[
-                  'rounded-full border px-3 py-1.5 text-xs font-semibold transition',
-                  active
-                    ? 'border-indigo-400/50 bg-indigo-500/15 text-indigo-200'
-                    : 'border-neutral-800 bg-black/30 text-neutral-500 hover:border-neutral-600 hover:text-white',
-                  'disabled:cursor-not-allowed disabled:opacity-50',
-                ].join(' ')}
-              >
-                {option.label}
-              </button>
-            )
-          }
-        )}
       </div>
+
+      {showTypeFilters ? (
+        <div
+          role="group"
+          aria-label="Filter collection items by type"
+          className="flex min-w-0 flex-wrap gap-2"
+        >
+          {TYPE_OPTIONS.map(
+            (option) => {
+              const active =
+                option.value ===
+                activeType
+
+              return (
+                <button
+                  key={
+                    option.value
+                  }
+                  type="button"
+                  disabled={
+                    disabled
+                  }
+                  aria-pressed={
+                    active
+                  }
+                  onClick={() =>
+                    onTypeChange(
+                      option.value
+                    )
+                  }
+                  className={[
+                    'min-h-10 rounded-full border px-3.5 py-2 text-xs font-medium transition',
+
+                    'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60',
+
+                    active
+                      ? 'border-white bg-white text-black'
+                      : 'border-neutral-700 bg-neutral-950 text-neutral-400 hover:border-neutral-500 hover:text-white',
+
+                    'disabled:cursor-not-allowed disabled:opacity-40',
+                  ].join(' ')}
+                >
+                  {
+                    option.label
+                  }
+                </button>
+              )
+            }
+          )}
+
+          {activeType !== 'all' ? (
+            <button
+              type="button"
+              disabled={
+                disabled
+              }
+              onClick={() =>
+                onTypeChange(
+                  'all'
+                )
+              }
+              className={
+                TEXT_BUTTON_CLASS
+              }
+            >
+              All items
+            </button>
+          ) : null}
+        </div>
+      ) : null}
     </div>
   )
 }
@@ -1282,66 +2110,90 @@ function SelectedItemsTray({
   candidates,
   disabled,
   onRemove,
+  onClear,
 }: {
   candidates:
     CollectionItemPickerCandidate[]
+
   disabled: boolean
+
   onRemove: (
     candidateId: string
   ) => void
+
+  onClear: () => void
 }) {
   return (
-    <div className="border-b border-neutral-800/80 bg-indigo-500/[0.035] px-4 py-4 sm:px-5">
+    <div className="mb-4 border-y border-neutral-800/80 bg-neutral-900/40 px-3 py-3 sm:px-4">
       <div className="flex min-w-0 items-center justify-between gap-3">
-        <div className="min-w-0">
-          <p className="text-xs font-semibold uppercase tracking-[0.16em] text-indigo-300">
-            Selected places
-          </p>
-
-          <p className="mt-1 text-xs text-neutral-500">
-            Keep searching to add more
-            before submitting.
-          </p>
-        </div>
-
-        <span className="shrink-0 rounded-full border border-indigo-500/25 bg-indigo-500/10 px-2.5 py-1 text-xs font-semibold text-indigo-200">
+        <p className="text-xs font-semibold text-neutral-200">
           {candidates.length.toLocaleString()}
-        </span>
+          {' '}
+          selected
+        </p>
+
+        <button
+          type="button"
+          disabled={
+            disabled
+          }
+          onClick={
+            onClear
+          }
+          className="inline-flex min-h-9 items-center rounded-md px-2 text-xs font-medium text-neutral-400 transition hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60 disabled:cursor-not-allowed disabled:opacity-40"
+        >
+          Clear all
+        </button>
       </div>
 
-      <div className="mt-3 flex min-w-0 flex-wrap gap-2">
+      <ul
+        aria-label="Selected Collection items"
+        className="mt-2 flex min-w-0 flex-wrap gap-2"
+      >
         {candidates.map(
           (candidate) => (
-            <button
+            <li
               key={`${candidate.item_type}:${candidate.id}`}
-              type="button"
-              disabled={disabled}
-              onClick={() =>
-                onRemove(
-                  candidate.id
-                )
-              }
-              aria-label={`Remove ${candidate.title} from selection`}
-              className="inline-flex max-w-full items-center gap-2 rounded-full border border-indigo-500/25 bg-indigo-500/10 py-1.5 pl-3 pr-2 text-xs font-medium text-indigo-100 transition hover:border-indigo-400/50 hover:bg-indigo-500/15 disabled:cursor-not-allowed disabled:opacity-50"
+              className="max-w-full min-w-0"
             >
-              <span className="truncate">
-                {candidate.title}
-              </span>
+              <button
+                type="button"
+                disabled={
+                  disabled
+                }
+                onClick={() =>
+                  onRemove(
+                    candidate.id
+                  )
+                }
+                aria-label={`Remove ${candidate.title} from selection`}
+                className="inline-flex min-h-9 max-w-full items-center gap-2 rounded-full border border-neutral-700 bg-neutral-950 py-1.5 pl-3 pr-2 text-xs font-medium text-neutral-200 transition hover:border-neutral-500 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60 disabled:cursor-not-allowed disabled:opacity-40"
+              >
+                <span className="min-w-0 truncate">
+                  {
+                    candidate.title
+                  }
+                </span>
 
-              <X
-                aria-hidden="true"
-                className="h-3.5 w-3.5 shrink-0 text-indigo-300"
-              />
-            </button>
+                <X
+                  aria-hidden="true"
+                  className="h-3.5 w-3.5 shrink-0 text-neutral-400"
+                />
+              </button>
+            </li>
           )
         )}
-      </div>
+      </ul>
+
+      <p className="mt-3 text-xs leading-5 text-neutral-500">
+        Keep searching to add more places.
+      </p>
     </div>
   )
 }
 
 /* =========================================================
- * Candidate card
+ * Compact candidate row
  * ======================================================= */
 
 function CandidateCard({
@@ -1353,25 +2205,72 @@ function CandidateCard({
 }: {
   candidate:
     CollectionItemPickerCandidate
+
   selected: boolean
+
   alreadyAdded: boolean
+
   disabled: boolean
+
   onToggle: () => void
 }) {
+  const metadata =
+    Array.from(
+      new Set(
+        [
+          candidate.item_type !==
+          'venue'
+            ? getTypeLabel(
+                candidate.item_type
+              )
+            : null,
+
+          candidate.subtitle,
+
+          candidate.city,
+        ].filter(
+          (
+            value
+          ): value is string =>
+            typeof value ===
+              'string' &&
+            value.trim().length > 0
+        )
+      )
+    ).join(' · ')
+
   return (
     <button
       type="button"
-      disabled={disabled}
-      aria-pressed={selected}
-      onClick={onToggle}
-      className={[
-        'group relative flex w-full min-w-0 overflow-hidden rounded-2xl border text-left transition',
+      disabled={
+        disabled
+      }
+      aria-pressed={
         selected
-          ? 'border-indigo-400/60 bg-indigo-500/[0.08]'
-          : 'border-neutral-800/90 bg-black/25 hover:border-neutral-600 hover:bg-neutral-900/50',
+      }
+      aria-label={
+        alreadyAdded
+          ? `${candidate.title}, already added`
+          : selected
+            ? `Deselect ${candidate.title}`
+            : `Select ${candidate.title}`
+      }
+      onClick={
+        onToggle
+      }
+      className={[
+        'group relative flex w-full min-w-0 items-center gap-3 rounded-xl px-1 py-3 text-left transition-colors sm:gap-4',
+
+        'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60',
+
+        selected
+          ? 'bg-white/[0.05]'
+          : 'hover:bg-white/[0.035]',
+
         alreadyAdded
           ? 'cursor-default opacity-60'
           : '',
+
         disabled &&
         !alreadyAdded
           ? 'cursor-not-allowed opacity-50'
@@ -1381,59 +2280,48 @@ function CandidateCard({
         .join(' ')}
     >
       <CandidateImage
-        candidate={candidate}
+        candidate={
+          candidate
+        }
       />
 
-      <div className="min-w-0 flex-1 p-3.5">
-        <div className="flex min-w-0 items-start justify-between gap-3">
-          <div className="min-w-0">
-            <TypeBadge
-              itemType={
-                candidate.item_type
-              }
-            />
+      <div className="min-w-0 flex-1">
+        <span className="block break-words text-sm font-semibold leading-5 tracking-tight text-white">
+          {
+            candidate.title
+          }
+        </span>
 
-            <h3 className="mt-2 line-clamp-2 break-words text-sm font-semibold text-white">
-              {candidate.title}
-            </h3>
-          </div>
-
-          <SelectionIndicator
-            selected={selected}
-            alreadyAdded={
-              alreadyAdded
-            }
-          />
-        </div>
-
-        {candidate.subtitle ? (
-          <p className="mt-1 truncate text-xs font-medium text-neutral-400">
-            {candidate.subtitle}
-          </p>
+        {metadata ? (
+          <span className="mt-1 block break-words text-xs leading-5 text-neutral-400">
+            {metadata}
+          </span>
         ) : null}
 
         {candidate.description ? (
-          <p className="mt-2 line-clamp-2 text-xs leading-5 text-neutral-600">
-            {candidate.description}
-          </p>
-        ) : null}
-
-        {candidate.city ? (
-          <p className="mt-3 flex min-w-0 items-center gap-1.5 text-[11px] text-neutral-500">
-            <MapPin
-              aria-hidden="true"
-              className="h-3 w-3 shrink-0 text-cyan-400"
-            />
-
-            <span className="truncate">
-              {candidate.city}
-            </span>
-          </p>
+          <span className="mt-1 block line-clamp-2 break-words text-xs leading-5 text-neutral-500">
+            {
+              candidate.description
+            }
+          </span>
         ) : null}
       </div>
+
+      <SelectionIndicator
+        selected={
+          selected
+        }
+        alreadyAdded={
+          alreadyAdded
+        }
+      />
     </button>
   )
 }
+
+/* =========================================================
+ * Candidate image
+ * ======================================================= */
 
 function CandidateImage({
   candidate,
@@ -1442,32 +2330,70 @@ function CandidateImage({
     CollectionItemPickerCandidate
 }) {
   return (
-    <div className="relative w-24 shrink-0 overflow-hidden border-r border-neutral-800 bg-neutral-900 sm:w-28">
-      {candidate.image_url ? (
-        <img
-          src={candidate.image_url}
-          alt=""
-          loading="lazy"
-          className="absolute inset-0 h-full w-full object-cover"
-        />
-      ) : (
-        <div className="flex h-full min-h-36 w-full items-center justify-center bg-[radial-gradient(circle_at_top_left,rgba(99,102,241,0.22),transparent_42%),radial-gradient(circle_at_bottom_right,rgba(6,182,212,0.16),transparent_42%),#09090b]">
-          <PickerTypeIcon
-            itemType={
-              candidate.item_type
-            }
-            className="h-6 w-6 text-indigo-300/60"
-          />
-        </div>
-      )}
-
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/35 via-transparent to-transparent"
-      />
-    </div>
+    <CandidateImageSource
+      key={
+        candidate.image_url ??
+        'no-image'
+      }
+      imageUrl={
+        candidate.image_url ??
+        null
+      }
+      itemType={
+        candidate.item_type
+      }
+    />
   )
 }
+
+function CandidateImageSource({
+  imageUrl,
+  itemType,
+}: {
+  imageUrl: string | null
+
+  itemType:
+    CollectionItemPickerType
+}) {
+  const [
+    failed,
+    setFailed,
+  ] = useState(false)
+
+  return (
+    <span className="relative block h-16 w-16 shrink-0 overflow-hidden rounded-xl border border-neutral-800/80 bg-neutral-900 sm:h-[72px] sm:w-[72px]">
+      {imageUrl &&
+      !failed ? (
+        <img
+          src={
+            imageUrl
+          }
+          alt=""
+          loading="lazy"
+          decoding="async"
+          referrerPolicy="no-referrer"
+          onError={() =>
+            setFailed(true)
+          }
+          className="h-full w-full object-cover"
+        />
+      ) : (
+        <span className="flex h-full w-full items-center justify-center bg-neutral-900">
+          <PickerTypeIcon
+            itemType={
+              itemType
+            }
+            className="h-5 w-5 text-neutral-600"
+          />
+        </span>
+      )}
+    </span>
+  )
+}
+
+/* =========================================================
+ * Selection indicator
+ * ======================================================= */
 
 function SelectionIndicator({
   selected,
@@ -1478,10 +2404,10 @@ function SelectionIndicator({
 }) {
   if (alreadyAdded) {
     return (
-      <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-emerald-500/25 bg-emerald-500/10 px-2 py-1 text-[9px] font-semibold uppercase tracking-[0.1em] text-emerald-300">
+      <span className="inline-flex shrink-0 items-center gap-1.5 text-[11px] font-medium text-neutral-400">
         <Check
           aria-hidden="true"
-          className="h-3 w-3"
+          className="h-3.5 w-3.5"
         />
 
         Added
@@ -1491,16 +2417,17 @@ function SelectionIndicator({
 
   return (
     <span
+      aria-hidden="true"
       className={[
-        'flex h-6 w-6 shrink-0 items-center justify-center rounded-full border transition',
+        'flex h-7 w-7 shrink-0 items-center justify-center rounded-full border transition',
+
         selected
-          ? 'border-indigo-300 bg-indigo-400 text-black'
-          : 'border-neutral-700 bg-black/30 text-transparent group-hover:border-neutral-500',
+          ? 'border-white bg-white text-black'
+          : 'border-neutral-600 bg-transparent text-transparent group-hover:border-neutral-400',
       ].join(' ')}
     >
       <Check
-        aria-hidden="true"
-        className="h-3.5 w-3.5"
+        className="h-4 w-4"
       />
     </span>
   )
@@ -1510,30 +2437,13 @@ function SelectionIndicator({
  * Type presentation
  * ======================================================= */
 
-function TypeBadge({
-  itemType,
-}: {
-  itemType:
-    CollectionItemPickerType
-}) {
-  return (
-    <span className="inline-flex items-center gap-1.5 rounded-full border border-neutral-800 bg-black/40 px-2 py-1 text-[9px] font-semibold uppercase tracking-[0.12em] text-neutral-400">
-      <PickerTypeIcon
-        itemType={itemType}
-        className="h-3 w-3 text-indigo-300"
-      />
-
-      {getTypeLabel(itemType)}
-    </span>
-  )
-}
-
 function PickerTypeIcon({
   itemType,
   className,
 }: {
   itemType:
     CollectionItemPickerType
+
   className: string
 }) {
   switch (itemType) {
@@ -1541,7 +2451,9 @@ function PickerTypeIcon({
       return (
         <Building2
           aria-hidden="true"
-          className={className}
+          className={
+            className
+          }
         />
       )
 
@@ -1549,7 +2461,9 @@ function PickerTypeIcon({
       return (
         <MapPin
           aria-hidden="true"
-          className={className}
+          className={
+            className
+          }
         />
       )
 
@@ -1557,7 +2471,9 @@ function PickerTypeIcon({
       return (
         <Route
           aria-hidden="true"
-          className={className}
+          className={
+            className
+          }
         />
       )
 
@@ -1565,7 +2481,9 @@ function PickerTypeIcon({
       return (
         <ImageIcon
           aria-hidden="true"
-          className={className}
+          className={
+            className
+          }
         />
       )
 
@@ -1573,7 +2491,9 @@ function PickerTypeIcon({
       return (
         <Sparkles
           aria-hidden="true"
-          className={className}
+          className={
+            className
+          }
         />
       )
   }
@@ -1616,6 +2536,9 @@ function PickerFeedback({
   const isError =
     feedback.type === 'error'
 
+  const isSuccess =
+    feedback.type === 'success'
+
   return (
     <div
       role={
@@ -1623,50 +2546,43 @@ function PickerFeedback({
           ? 'alert'
           : 'status'
       }
-      className={[
-        'flex min-w-0 items-start gap-3 rounded-2xl border px-4 py-3',
+      aria-live={
         isError
-          ? 'border-red-500/30 bg-red-500/10'
-          : 'border-emerald-500/30 bg-emerald-500/10',
+          ? 'assertive'
+          : 'polite'
+      }
+      className={[
+        'flex min-w-0 items-start gap-2.5 rounded-xl border px-3.5 py-3',
+
+        isError
+          ? 'border-red-500/25 bg-red-500/[0.06] text-red-300'
+          : isSuccess
+            ? 'border-emerald-500/20 bg-emerald-500/[0.05] text-emerald-200'
+            : 'border-neutral-800 bg-neutral-900 text-neutral-300',
       ].join(' ')}
     >
       {isError ? (
         <AlertCircle
           aria-hidden="true"
-          className="mt-0.5 h-4 w-4 shrink-0 text-red-300"
+          className="mt-0.5 h-4 w-4 shrink-0"
         />
-      ) : (
+      ) : isSuccess ? (
         <CheckCircle2
           aria-hidden="true"
-          className="mt-0.5 h-4 w-4 shrink-0 text-emerald-300"
+          className="mt-0.5 h-4 w-4 shrink-0"
+        />
+      ) : (
+        <AlertCircle
+          aria-hidden="true"
+          className="mt-0.5 h-4 w-4 shrink-0 text-neutral-400"
         />
       )}
 
-      <div className="min-w-0">
-        <p
-          className={[
-            'text-sm font-semibold',
-            isError
-              ? 'text-red-200'
-              : 'text-emerald-200',
-          ].join(' ')}
-        >
-          {isError
-            ? 'Items could not be added'
-            : 'Collection updated'}
-        </p>
-
-        <p
-          className={[
-            'mt-1 break-words text-xs leading-5',
-            isError
-              ? 'text-red-300/80'
-              : 'text-emerald-300/80',
-          ].join(' ')}
-        >
-          {feedback.message}
-        </p>
-      </div>
+      <p className="min-w-0 break-words text-xs leading-6">
+        {
+          feedback.message
+        }
+      </p>
     </div>
   )
 }
@@ -1679,8 +2595,10 @@ function SearchLoadingState({
   return (
     <div
       role="status"
+      aria-live="polite"
       className={[
-        'flex min-w-0 items-center justify-center gap-3 rounded-[1.5rem] border border-neutral-800 bg-black/20 px-5 py-10 text-center',
+        'flex min-w-0 items-center justify-center gap-2.5 px-4 py-10 text-center',
+
         className,
       ]
         .filter(Boolean)
@@ -1688,11 +2606,11 @@ function SearchLoadingState({
     >
       <Loader2
         aria-hidden="true"
-        className="h-5 w-5 animate-spin text-cyan-300"
+        className="h-4 w-4 animate-spin text-neutral-400"
       />
 
-      <p className="text-sm font-medium text-neutral-400">
-        Searching available items…
+      <p className="text-sm text-neutral-400">
+        Searching places…
       </p>
     </div>
   )
@@ -1700,16 +2618,24 @@ function SearchLoadingState({
 
 function SearchErrorState({
   message,
+  disabled,
+  onRetry,
   className = '',
 }: {
   message: string
+
+  disabled: boolean
+
+  onRetry: () => void
+
   className?: string
 }) {
   return (
     <div
       role="alert"
       className={[
-        'flex min-w-0 items-start gap-3 rounded-2xl border border-red-500/30 bg-red-500/10 px-4 py-3',
+        'flex min-w-0 items-start gap-3 rounded-xl border border-red-500/25 bg-red-500/[0.06] px-3.5 py-3',
+
         className,
       ]
         .filter(Boolean)
@@ -1720,14 +2646,27 @@ function SearchErrorState({
         className="mt-0.5 h-4 w-4 shrink-0 text-red-300"
       />
 
-      <div className="min-w-0">
-        <p className="text-sm font-semibold text-red-200">
+      <div className="min-w-0 flex-1">
+        <p className="text-sm font-medium text-red-200">
           Search failed
         </p>
 
-        <p className="mt-1 break-words text-xs leading-5 text-red-300/80">
+        <p className="mt-1 break-words text-xs leading-5 text-red-300/90">
           {message}
         </p>
+
+        <button
+          type="button"
+          disabled={
+            disabled
+          }
+          onClick={
+            onRetry
+          }
+          className={`${SECONDARY_BUTTON_CLASS} mt-3`}
+        >
+          Try again
+        </button>
       </div>
     </div>
   )
@@ -1741,9 +2680,11 @@ function PickerEmptyState({
   mode:
     | 'prompt'
     | 'no-results'
+
   activeType:
     | CollectionItemPickerType
     | 'all'
+
   className?: string
 }) {
   const filteredToType =
@@ -1752,31 +2693,36 @@ function PickerEmptyState({
   return (
     <div
       className={[
-        'rounded-[1.5rem] border border-dashed border-neutral-800 bg-black/20 px-5 py-10 text-center',
+        'px-4 py-8 text-center',
+
         className,
       ]
         .filter(Boolean)
         .join(' ')}
     >
-      <span className="mx-auto flex h-11 w-11 items-center justify-center rounded-2xl border border-neutral-800 bg-neutral-900 text-neutral-500">
+      <span className="mx-auto flex h-10 w-10 items-center justify-center rounded-full bg-neutral-900 text-neutral-500">
         <Search
           aria-hidden="true"
           className="h-5 w-5"
         />
       </span>
 
-      <h3 className="mt-4 text-base font-semibold text-white">
-        {mode === 'prompt'
-          ? 'Search for places'
-          : 'No matching places'}
+      <h3 className="mt-3 text-sm font-medium text-neutral-200">
+        {
+          mode === 'prompt'
+            ? 'Find a place you love'
+            : 'No matching places'
+        }
       </h3>
 
-      <p className="mx-auto mt-2 max-w-lg text-sm leading-6 text-neutral-500">
-        {mode === 'prompt'
-          ? `Enter at least ${MINIMUM_SEARCH_LENGTH} characters. Select a place, then keep searching to build your batch.`
-          : filteredToType
-            ? 'No search results match the selected type. Change the search terms or type filter.'
-            : 'No eligible places matched your search. Try a different name or spelling.'}
+      <p className="mx-auto mt-2 max-w-sm text-xs leading-6 text-neutral-400">
+        {
+          mode === 'prompt'
+            ? `Enter at least ${MINIMUM_SEARCH_LENGTH} characters to search Roam.`
+            : filteredToType
+              ? 'Try another search or change the selected type.'
+              : 'Try a different name or spelling.'
+        }
       </p>
     </div>
   )
@@ -1792,6 +2738,7 @@ function InvalidCollectionState({
       role="alert"
       className={[
         'w-full min-w-0 rounded-[1.75rem] border border-red-500/30 bg-red-500/10 p-5',
+
         className,
       ]
         .filter(Boolean)
@@ -1817,66 +2764,104 @@ function PickerFooter({
   selectionCount,
   selectionLimit,
   isPending,
+  isSuggesting,
   disabled,
   submitLabel,
   showCancel,
-  onClear,
   onCancel,
   onSubmit,
 }: {
   selectionCount: number
+
   selectionLimit: number
+
   isPending: boolean
+
+  isSuggesting: boolean
+
   disabled: boolean
+
   submitLabel: string
+
   showCancel: boolean
-  onClear: () => void
+
   onCancel?: () => void
+
   onSubmit: () => void
 }) {
   const isDisabled =
-    disabled || isPending
+    disabled ||
+    isPending ||
+    isSuggesting
+
+  const exceedsLimit =
+    selectionCount >
+    selectionLimit
+
+  /*
+   * Preserve caller-defined submit labels.
+   *
+   * The two ordinary workspace labels are resolved into
+   * a concise, count-aware creator-facing action.
+   */
+  const ordinarySubmitLabel =
+    submitLabel ===
+      'Add Selected Items' ||
+    submitLabel ===
+      'Add selected places'
 
   const resolvedSubmitLabel =
-    submitLabel ===
-      'Add Selected Items' &&
-    selectionCount > 0
-      ? `Add ${selectionCount.toLocaleString()} ${
-          selectionCount === 1
-            ? 'Place'
-            : 'Places'
-        }`
+    ordinarySubmitLabel
+      ? selectionCount > 0
+        ? `Add ${selectionCount.toLocaleString()} ${
+            selectionCount === 1
+              ? 'place'
+              : 'places'
+          }`
+        : 'Add places'
       : submitLabel
 
   return (
-    <footer className="flex min-w-0 flex-col gap-4 border-t border-neutral-800/80 bg-black/15 px-4 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-5">
-      <div className="min-w-0">
-        <p className="text-xs font-medium text-neutral-400">
-          {selectionCount === 0
-            ? 'No places selected'
-            : `${selectionCount.toLocaleString()} ${
-                selectionCount === 1
-                  ? 'place'
-                  : 'places'
-              } selected`}
+    <footer className="space-y-3 rounded-b-2xl border-t border-neutral-800/80 bg-neutral-950 px-3 py-4 sm:px-4">
+      <div className="flex min-w-0 items-center justify-between gap-3">
+        <p
+          role="status"
+          aria-live="polite"
+          className="text-xs text-neutral-400"
+        >
+          {
+            selectionCount === 0
+              ? 'Select places to add'
+              : `${selectionCount.toLocaleString()} ${
+                  selectionCount === 1
+                    ? 'place'
+                    : 'places'
+                } selected`
+          }
         </p>
 
-        <p className="mt-1 text-[11px] text-neutral-600">
-          Maximum{' '}
-          {selectionLimit.toLocaleString()}{' '}
-          places per submission.
+        <p className="shrink-0 text-xs tabular-nums text-neutral-500">
+          {selectionCount}
+          /
+          {selectionLimit}
         </p>
       </div>
 
-      <div className="flex shrink-0 flex-col-reverse gap-2 sm:flex-row">
+      <div className="flex min-w-0 items-center gap-3">
         {showCancel ? (
           <button
             type="button"
-            disabled={isDisabled}
-            onClick={onCancel}
-            className="inline-flex items-center justify-center rounded-full border border-neutral-800 bg-neutral-950 px-4 py-2.5 text-sm font-medium text-neutral-300 transition hover:border-neutral-600 hover:text-white disabled:cursor-not-allowed disabled:opacity-50"
+            disabled={
+              isDisabled
+            }
+            onClick={
+              onCancel
+            }
+            className={
+              SECONDARY_BUTTON_CLASS
+            }
           >
-            Cancel
+            Close
           </button>
         ) : null}
 
@@ -1884,40 +2869,47 @@ function PickerFooter({
           type="button"
           disabled={
             isDisabled ||
-            selectionCount === 0
+            selectionCount === 0 ||
+            exceedsLimit
           }
-          onClick={onClear}
-          className="inline-flex items-center justify-center rounded-full border border-neutral-800 bg-neutral-950 px-4 py-2.5 text-sm font-medium text-neutral-300 transition hover:border-neutral-600 hover:text-white disabled:cursor-not-allowed disabled:opacity-40"
-        >
-          Clear
-        </button>
-
-        <button
-          type="button"
-          disabled={
-            isDisabled ||
-            selectionCount === 0
+          onClick={
+            onSubmit
           }
-          onClick={onSubmit}
-          className="inline-flex items-center justify-center gap-2 rounded-full bg-indigo-400 px-5 py-2.5 text-sm font-semibold text-black transition hover:bg-indigo-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-300 focus-visible:ring-offset-2 focus-visible:ring-offset-neutral-950 disabled:cursor-not-allowed disabled:opacity-50"
+          className={`${PRIMARY_BUTTON_CLASS} min-w-0 flex-1`}
         >
           {isPending ? (
             <Loader2
               aria-hidden="true"
-              className="h-4 w-4 animate-spin"
+              className="h-4 w-4 shrink-0 animate-spin"
             />
           ) : (
             <Plus
               aria-hidden="true"
-              className="h-4 w-4"
+              className="h-4 w-4 shrink-0"
             />
           )}
 
-          {isPending
-            ? 'Adding…'
-            : resolvedSubmitLabel}
+          {
+            isPending
+              ? 'Adding…'
+              : resolvedSubmitLabel
+          }
         </button>
       </div>
+
+      {isSuggesting ? (
+        <p
+          role="status"
+          className="flex items-center gap-2 text-xs leading-5 text-neutral-400"
+        >
+          <Loader2
+            aria-hidden="true"
+            className="h-3.5 w-3.5 animate-spin"
+          />
+
+          Saving your suggested place…
+        </p>
+      ) : null}
     </footer>
   )
 }
@@ -1932,6 +2924,7 @@ function filterCandidates({
 }: {
   candidates:
     CollectionItemPickerCandidate[]
+
   activeType:
     | CollectionItemPickerType
     | 'all'
@@ -2091,6 +3084,7 @@ function normalizeCandidate(
 function compareCandidates(
   first:
     CollectionItemPickerCandidate,
+
   second:
     CollectionItemPickerCandidate
 ): number {
@@ -2207,6 +3201,7 @@ function normalizeIdentifierList(
 
 function normalizeRequiredText(
   value: unknown,
+
   maximumLength: number
 ): string | null {
   if (typeof value !== 'string') {
@@ -2230,6 +3225,7 @@ function normalizeRequiredText(
 
 function normalizeOptionalText(
   value: unknown,
+
   maximumLength: number
 ): string | null {
   if (typeof value !== 'string') {
@@ -2291,9 +3287,11 @@ function normalizeSelectionLimit(
   }
 
   return Math.min(
-    100,
+    MAXIMUM_SELECTION_LIMIT,
+
     Math.max(
       1,
+
       Math.trunc(value)
     )
   )
@@ -2330,6 +3328,17 @@ function normalizePublicImageUrl(
 
   if (!normalized) {
     return null
+  }
+
+  // Support Roam's existing venue cover assets.
+  if (
+    /^\/?img\/venues\/[a-z0-9_-]+\.(?:jpg|jpeg|png|webp|avif|gif)$/i.test(
+      normalized
+    )
+  ) {
+    return normalized.startsWith('/')
+      ? normalized
+      : `/${normalized}`
   }
 
   try {

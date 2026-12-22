@@ -11,6 +11,18 @@ const ALLOWED_ADMIN_EMAILS = new Set([
   'jonathangordon@roamcurated.com',
 ])
 
+export function isAuthorizedVenueAdminEmail(
+  email: string | null | undefined
+): boolean {
+  const normalizedEmail =
+    email?.trim().toLowerCase() ?? ''
+
+  return (
+    normalizedEmail.length > 0 &&
+    ALLOWED_ADMIN_EMAILS.has(normalizedEmail)
+  )
+}
+
 type AdminUser = {
   id: string
   email: string
@@ -51,7 +63,7 @@ export async function requireVenueAdmin(): Promise<VenueAdminAuthResult> {
 
   const email = user.email?.trim().toLowerCase() ?? ''
 
-  if (!email || !ALLOWED_ADMIN_EMAILS.has(email)) {
+  if (!isAuthorizedVenueAdminEmail(email)) {
     return {
       ok: false,
       response: NextResponse.json(

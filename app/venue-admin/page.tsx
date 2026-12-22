@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { supabaseBrowser } from '@/lib/supabase/client'
@@ -13,6 +13,12 @@ import SocialGroupsAdmin from './components/SocialGroupsAdmin'
 import CompetitionEntrySelector from './components/CompetitionEntrySelector'
 import HistoricalVenueVisitAdmin from './HistoricalVenueVisitAdmin'
 import FoundingTastemakerAdmin from './FoundingTastemakerAdmin'
+import TastemakerInvitationAdmin, {
+  type TastemakerInvitationAdminHandle,
+} from './TastemakerInvitationAdmin'
+import TastemakerInvitationCampaignAdmin, {
+  type TastemakerInvitationCampaignAdminHandle,
+} from './TastemakerInvitationCampaignAdmin'
 import RoamEditionsAdmin from './components/RoamEditionsAdmin'
 import type { Database } from '@/types/supabase'
 
@@ -26,6 +32,8 @@ type AdminWorkspace =
   | 'events'
   | 'historical-visits'
   | 'founding-tastemakers'
+  | 'tastemaker-invitations'
+  | 'tastemaker-invitation-campaigns'
   | 'social-groups'
   | 'property-guides'
   | 'hotel-shortterm-rental'
@@ -63,6 +71,19 @@ const ADMIN_WORKSPACES: Array<{
     label: 'Founding Tastemakers',
     eyebrow: 'Creator identity',
     description: 'Designate founding Roam creators.',
+  },
+  {
+    id: 'tastemaker-invitations',
+    label: 'Private invitations',
+    eyebrow: 'Creator relationships',
+    description: 'Prepare personal invitations and track creative participation.',
+  },
+    {
+    id: 'tastemaker-invitation-campaigns',
+    label: 'Public invitations',
+    eyebrow: 'Tastemaker acquisition',
+    description:
+      'Create reusable invitations, manage outreach campaigns, and track participant claims.',
   },
   {
     id: 'social-groups',
@@ -114,8 +135,42 @@ export default function VenueAdminPage() {
   const supabase = supabaseBrowser()
   const [userEmail, setUserEmail] = useState<string | null>(null)
   const [selectedVenueId, setSelectedVenueId] = useState<string>('')
-  const [activeWorkspace, setActiveWorkspace] =
+  const [activeWorkspace, setActiveWorkspaceState] =
     useState<AdminWorkspace>('overview')
+
+  const invitationWorkspaceGuardRef =
+    useRef<TastemakerInvitationAdminHandle | null>(null)
+
+    const invitationCampaignWorkspaceGuardRef =
+    useRef<TastemakerInvitationCampaignAdminHandle | null>(null)
+
+    function setActiveWorkspace(
+    nextWorkspace: AdminWorkspace
+  ): void {
+    if (nextWorkspace === activeWorkspace) {
+      return
+    }
+
+    if (activeWorkspace === 'tastemaker-invitations') {
+      const guard =
+        invitationWorkspaceGuardRef.current
+
+      if (!guard || !guard.confirmLeavingCurrentWork()) {
+        return
+      }
+    }
+
+    if (activeWorkspace === 'tastemaker-invitation-campaigns') {
+      const guard =
+        invitationCampaignWorkspaceGuardRef.current
+
+      if (!guard || !guard.confirmLeavingCurrentWork()) {
+        return
+      }
+    }
+
+    setActiveWorkspaceState(nextWorkspace)
+  }
 
   const allowedEmails = [
     'evantancil@gmail.com',
@@ -401,6 +456,22 @@ export default function VenueAdminPage() {
                       }
                     />
                     <AdminTaskCard
+                      title="Private invitations"
+                      description="Prepare personal creative correspondence, invite tastemakers to establish Collections, and track subsequent ownership."
+                      accent="blue"
+                      onClick={() =>
+                        setActiveWorkspace('tastemaker-invitations')
+                      }
+                    />
+                    <AdminTaskCard
+                      title="Public invitations"
+                      description="Create reusable tastemaker invitation links, distribute them across outreach channels, and track campaign participation."
+                      accent="violet"
+                      onClick={() =>
+                        setActiveWorkspace('tastemaker-invitation-campaigns')
+                      }
+                    />
+                    <AdminTaskCard
                       title="Social groups"
                       description="Manage community and social-group experiences."
                       accent="cyan"
@@ -570,6 +641,34 @@ export default function VenueAdminPage() {
                   <FoundingTastemakerAdmin />
                 </AdminModuleFrame>
               </section>
+
+            {/* =================================================
+                  PRIVATE TASTEMAKER INVITATIONS
+            ================================================== */}
+
+            {activeWorkspace === 'tastemaker-invitations' && (
+              <section className="min-w-0 space-y-5">
+                <AdminModuleFrame>
+                  <TastemakerInvitationAdmin
+                    workspaceGuardRef={invitationWorkspaceGuardRef}
+                  />
+                </AdminModuleFrame>
+              </section>
+            )}
+
+            {/* =================================================
+                  PUBLIC TASTEMAKER INVITATION CAMPAIGNS
+            ================================================== */}
+
+            {activeWorkspace === 'tastemaker-invitation-campaigns' && (
+              <section className="min-w-0 space-y-5">
+                <AdminModuleFrame>
+                  <TastemakerInvitationCampaignAdmin
+                    workspaceGuardRef={invitationCampaignWorkspaceGuardRef}
+                  />
+                </AdminModuleFrame>
+              </section>
+            )}
 
             {/* =================================================
                 SOCIAL GROUPS

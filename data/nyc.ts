@@ -16461,8 +16461,8 @@ const nycData = [
        "slug": "beco",    "name": "Beco",
     "vibe": "Brazilian, Happy Hour, Local Gem, Chill Vibe, Festive, Lively, Sunny, Friendly, Relaxed",
     "type": ["lunch", "dinner"],
-        "lat": "40.718569",
-    "lon": "-73.946201",
+        "lat": "40.7183855",
+    "lon": "-73.9504327",
     "link": "https://www.instagram.com/becobar/",
     "cover": "img/venues/Beco.jpg",
     "openNow": "TRUE",
@@ -45235,7 +45235,103 @@ const nycData = [
     "tags": "beer, burgers, fries, milkshakes, cocktails, arcade games, karaoke, chess, djs, photobooth, outdoor seating, dancing, late night",
     "price": "$$",
     "duration": 1
-  }
+  },
+  {
+  "id": "2a6b1e76-a8c8-443e-a4f4-c1aa97109c49",
+  "slug": "eavesdrop-nyc",
+  "name": "Eavesdrop",
+  "vibe": "intimate, immersive, relaxed, sophisticated, moody, creative",
+  "type": ["cocktail"],
+  "lat": "40.724922",
+  "lon": "-73.9511595",
+  "link": "https://www.instagram.com/eavesdrop.nyc/",
+  "cover": "img/venues/eavesdrop-nyc.jpg",
+  "openNow": "TRUE",
+  "hours": [
+    "Sunday: 2:00 PM–1:00 AM",
+    "Monday: 5:00 PM–1:00 AM",
+    "Tuesday: 5:00 PM–1:00 AM",
+    "Wednesday: 5:00 PM–1:00 AM",
+    "Thursday: 5:00 PM–1:00 AM",
+    "Friday: 5:00 PM–2:00 AM",
+    "Saturday: 2:00 PM–2:00 AM"
+  ],
+  "dateEvents": [
+    { "date": "-", "title": "-", "time": "-" },
+    { "date": "-", "title": "-", "time": "-" }
+  ],
+  "hoursNumeric": {
+    "sun": { "open": 14, "close": 25 },
+    "mon": { "open": 17, "close": 25 },
+    "tue": { "open": 17, "close": 25 },
+    "wed": { "open": 17, "close": 25 },
+    "thu": { "open": 17, "close": 25 },
+    "fri": { "open": 17, "close": 26 },
+    "sat": { "open": 14, "close": 26 }
+  },
+  "dayParts": {
+    "mon": "E",
+    "tue": "E",
+    "wed": "E",
+    "thu": "E",
+    "fri": "L",
+    "sat": "L",
+    "sun": "E"
+  },
+  "timeCategory": "afternoon, evening, late",
+  "energyRamp": 2,
+  "tags": "vinyl, audiophile, acoustics, japanese, kissa, disco, house, electronic, turntables, listening, negroni, martini, natural, sharing, timber, banquettes, conversational, curatorial",
+  "price": "$$$",
+  "duration": 1.5
+},
+{
+  "id": "2a7a3f3e-62f0-478c-8074-b8973b9d6e3d",
+  "slug": "aces-pizza-nyc",
+  "name": "Ace's Pizza",
+  "vibe": "nostalgic, playful, lively, casual, quirky, communal",
+  "type": ["lunch", "dinner"],
+  "lat": "40.7150648",
+  "lon": "-73.9583744",
+  "link": "https://www.acespizzaspot.com/",
+  "cover": "img/venues/aces-pizza-nyc.jpg",
+  "openNow": "TRUE",
+  "hours": [
+    "Sunday: 12:00 PM–11:00 PM",
+    "Monday: 12:00 PM–11:00 PM",
+    "Tuesday: 12:00 PM–11:00 PM",
+    "Wednesday: 12:00 PM–11:00 PM",
+    "Thursday: 12:00 PM–11:00 PM",
+    "Friday: 12:00 PM–12:00 AM",
+    "Saturday: 12:00 PM–12:00 AM"
+  ],
+  "dateEvents": [
+    { "date": "-", "title": "-", "time": "-" },
+    { "date": "-", "title": "-", "time": "-" }
+  ],
+  "hoursNumeric": {
+    "sun": { "open": 12, "close": 23 },
+    "mon": { "open": 12, "close": 23 },
+    "tue": { "open": 12, "close": 23 },
+    "wed": { "open": 12, "close": 23 },
+    "thu": { "open": 12, "close": 23 },
+    "fri": { "open": 12, "close": 24 },
+    "sat": { "open": 12, "close": 24 }
+  },
+  "dayParts": {
+    "mon": "E",
+    "tue": "E",
+    "wed": "E",
+    "thu": "E",
+    "fri": "E",
+    "sat": "E",
+    "sun": "A"
+  },
+  "timeCategory": "midday, afternoon, evening",
+  "energyRamp": 3,
+  "tags": "detroit-style, pizza, sicilian, pepperoni, wings, pilsner, arcade, nintendo, vhs, americana, vintage, kitsch, booths, checkered, sharing, neighborhood, clubhouse",
+  "price": "$$",
+  "duration": 1
+}
 ];
 
 export default nycData;

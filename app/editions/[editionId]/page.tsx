@@ -1,4 +1,3 @@
-
 import type { Metadata } from 'next'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
@@ -287,7 +286,10 @@ export default async function EditionReaderPage({
   ).description?.trim()
 
   return (
-    <main className="relative min-h-[100dvh] overflow-x-clip bg-[#070809] pt-16 text-[#f5f3ef]">
+    <main
+      data-roam-edition-analytics-scope="reader"
+      className="relative min-h-[100dvh] overflow-x-clip bg-[#070809] pt-16 text-[#f5f3ef]"
+    >
       {/* ======================================================
           EDITIONS — ROAM VISUAL ATMOSPHERE
 
@@ -309,8 +311,22 @@ export default async function EditionReaderPage({
       {/* ======================================================
           BUSINESS ANALYTICS — PUBLISHED EDITION VIEW
 
+          Supports anonymous and authenticated visitors.
+
+          Observes:
+          - Published Edition reader impressions
+          - Creator profile navigation
+          - Creator social profile interactions
+          - Return to the editorial library
+          - Edition sharing interactions
+
           Client-side observation, not a server request count.
-          No changes to publication permissions or reader logic.
+
+          EditionReaderAnalytics remains the single
+          page-level analytics instrumentation entry point.
+
+          No changes to publication permissions,
+          authentication requirements, or reader logic.
           ====================================================== */}
 
       <EditionReaderAnalytics
@@ -334,6 +350,7 @@ export default async function EditionReaderPage({
         <header className="mb-10 flex flex-wrap items-center justify-between gap-4 border-b border-white/[0.09] pb-5 lg:mb-14">
           <Link
             href="/editions"
+            data-roam-edition-analytics-event="edition_reader_back_clicked"
             className="group inline-flex min-h-11 items-center gap-3 text-[11px] font-semibold uppercase tracking-[0.16em] text-[#d2ab86] transition hover:text-[#f1d0af] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#d2ab86]"
           >
             <span
@@ -351,16 +368,21 @@ export default async function EditionReaderPage({
               The Archive
             </span>
 
-            <ShareEditionLink
-              path={`/editions/${encodeURIComponent(
-                edition.id,
-              )}`}
-              title={`${edition.title} | Roam Editions`}
-              description={
-                edition.subtitle?.trim() ||
-                `Explore ${edition.title} on Roam.`
-              }
-            />
+            <div
+              className="contents"
+              data-roam-edition-analytics-event="edition_reader_share_clicked"
+            >
+              <ShareEditionLink
+                path={`/editions/${encodeURIComponent(
+                  edition.id,
+                )}`}
+                title={`${edition.title} | Roam Editions`}
+                description={
+                  edition.subtitle?.trim() ||
+                  `Explore ${edition.title} on Roam.`
+                }
+              />
+            </div>
           </div>
         </header>
 
@@ -579,6 +601,10 @@ export default async function EditionReaderPage({
                             rel="noopener noreferrer"
                             aria-label={`Visit featured creator on ${label} (opens in a new tab)`}
                             className="inline-flex min-h-9 items-center gap-2 rounded-full border border-white/10 bg-white/[0.035] px-3 text-[11px] font-medium text-neutral-400 transition hover:border-[#d2ab86]/35 hover:bg-white/[0.065] hover:text-[#f1d0af] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#d2ab86]"
+                            data-roam-edition-analytics-event="edition_creator_social_clicked"
+                            data-roam-edition-social-platform={
+                              link.platform
+                            }
                           >
                             <Icon
                               aria-hidden="true"
@@ -782,6 +808,7 @@ export default async function EditionReaderPage({
 
             <Link
               href="/editions"
+              data-roam-edition-analytics-event="edition_reader_back_clicked"
               className="inline-flex min-h-11 items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.15em] text-[#d2ab86] transition hover:text-[#f1d0af] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#d2ab86]"
             >
               Back to the Collection

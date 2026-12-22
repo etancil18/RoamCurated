@@ -1,20 +1,34 @@
+// app/profile/creator/collections/new/page.tsx
+
 import type { Metadata } from 'next'
 import Link from 'next/link'
 import { redirect } from 'next/navigation'
+
+import {
+  ArrowLeft,
+  ArrowRight,
+  LockKeyhole,
+} from 'lucide-react'
 
 import {
   createCreatorCollectionAction,
   type CollectionActionFailure,
 } from '../actions'
 
-import { createServerClient } from '@/lib/supabase/server'
+import {
+  createServerClient,
+} from '@/lib/supabase/server'
+
+import {
+  SUPPORTED_CITIES,
+} from '@/lib/cities/normalizeCity'
 
 export const dynamic = 'force-dynamic'
 
 export const metadata: Metadata = {
   title: 'New Creator Collection | Roam',
   description:
-    'Create a new public or private collection for your Roam creator profile.',
+    'Create a collection of places and experiences that reflects your perspective.',
   robots: {
     index: false,
     follow: false,
@@ -43,6 +57,15 @@ type CollectionSortOrderRow = {
 
 /* =========================================================
  * Page
+ *
+ * Collection creation is intentionally lightweight.
+ *
+ * Establish a private Collection first, then continue
+ * directly into the unified Collection editing workspace.
+ *
+ * Creator Mode activation, public profile configuration,
+ * media, detailed metadata and publication are independent
+ * of establishing Collection ownership.
  * ======================================================= */
 
 export default async function NewCreatorCollectionPage({
@@ -75,31 +98,33 @@ export default async function NewCreatorCollectionPage({
     )
 
   return (
-    <main className="min-h-screen w-full overflow-x-clip bg-black px-4 pb-16 pt-[calc(4rem+env(safe-area-inset-top)+1rem)] text-white sm:px-6">
-      <div className="mx-auto w-full min-w-0 max-w-3xl">
-        <PageHeader
-          username={profile.username}
-        />
+    <main className="min-h-screen w-full overflow-x-clip bg-black px-5 pb-16 pt-[calc(4rem+env(safe-area-inset-top)+1rem)] text-white sm:px-6">
+      <div className="mx-auto w-full min-w-0 max-w-xl">
+        <PageHeader />
 
-        <div className="mt-6 space-y-5">
-          {errorMessage ? (
+        {errorMessage ? (
+          <div className="mt-6">
             <ErrorFeedback
-              message={errorMessage}
+              message={
+                errorMessage
+              }
             />
-          ) : null}
+          </div>
+        ) : null}
 
-          {!profile.creator_mode_enabled ? (
-            <CreatorModeNotice />
-          ) : null}
-
-          {!profile.username ? (
-            <UsernameNotice />
-          ) : null}
-
+        <div className="mt-8 sm:mt-10">
           <NewCollectionForm
-            nextSortOrder={nextSortOrder}
+            nextSortOrder={
+              nextSortOrder
+            }
           />
         </div>
+
+        <CollectionAccountContext
+          profile={
+            profile
+          }
+        />
       </div>
     </main>
   )
@@ -109,62 +134,33 @@ export default async function NewCreatorCollectionPage({
  * Header
  * ======================================================= */
 
-function PageHeader({
-  username,
-}: {
-  username: string | null
-}) {
-  const publicProfileHref =
-    username
-      ? `/u/${encodeURIComponent(
-          username
-        )}`
-      : null
-
+function PageHeader() {
   return (
     <header className="w-full min-w-0">
       <nav
-        aria-label="Creator collection navigation"
-        className="flex flex-wrap gap-2"
+        aria-label="Collection navigation"
       >
         <Link
           href="/profile/creator/collections"
-          className="inline-flex items-center justify-center rounded-full border border-neutral-800 bg-neutral-950 px-4 py-2 text-sm font-medium text-neutral-300 transition hover:border-neutral-600 hover:bg-neutral-900 hover:text-white"
+          className="inline-flex min-h-11 items-center gap-2 rounded-full text-sm font-medium text-neutral-400 transition hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/50"
         >
-          ← Collections
-        </Link>
+          <ArrowLeft
+            aria-hidden="true"
+            className="h-4 w-4"
+          />
 
-        <Link
-          href="/profile/creator"
-          className="inline-flex items-center justify-center rounded-full border border-neutral-800 bg-neutral-950 px-4 py-2 text-sm font-medium text-neutral-300 transition hover:border-neutral-600 hover:bg-neutral-900 hover:text-white"
-        >
-          Creator Settings
+          Collections
         </Link>
-
-        {publicProfileHref ? (
-          <Link
-            href={publicProfileHref}
-            className="inline-flex items-center justify-center rounded-full border border-indigo-500/30 bg-indigo-500/10 px-4 py-2 text-sm font-semibold text-indigo-200 transition hover:border-indigo-400/60 hover:bg-indigo-500/20 hover:text-white"
-          >
-            View Public Profile →
-          </Link>
-        ) : null}
       </nav>
 
-      <div className="mt-6 min-w-0">
-        <p className="text-xs font-semibold uppercase tracking-[0.26em] text-indigo-400">
-          Creator Mode
-        </p>
-
-        <h1 className="mt-2 text-3xl font-semibold tracking-tight text-white sm:text-4xl">
-          Create a collection
+      <div className="mt-5 min-w-0 sm:mt-8">
+        <h1 className="text-3xl font-semibold tracking-[-0.035em] text-white sm:text-4xl">
+          Create a Collection
         </h1>
 
-        <p className="mt-3 max-w-2xl text-sm leading-6 text-neutral-400">
-          Build a focused collection of
-          places, routes, properties, or
-          recommendations that reflects
-          your point of view.
+        <p className="mt-3 max-w-md text-sm leading-7 text-neutral-400 sm:text-base">
+          A collection of places worth
+          sharing, from your perspective.
         </p>
       </div>
     </header>
@@ -172,7 +168,7 @@ function PageHeader({
 }
 
 /* =========================================================
- * Notices
+ * Error feedback
  * ======================================================= */
 
 function ErrorFeedback({
@@ -183,68 +179,86 @@ function ErrorFeedback({
   return (
     <div
       role="alert"
-      className="rounded-2xl border border-red-500/30 bg-red-500/10 px-4 py-3"
+      className="rounded-xl border border-red-500/25 bg-red-500/[0.06] px-4 py-3.5"
     >
       <p className="text-sm font-semibold text-red-200">
         Collection could not be created
       </p>
 
-      <p className="mt-1 break-words text-xs leading-5 text-red-300/80">
+      <p className="mt-1 break-words text-sm leading-6 text-red-300/80">
         {message}
       </p>
     </div>
   )
 }
 
-function CreatorModeNotice() {
+/* =========================================================
+ * Lightweight account context
+ *
+ * Creator Mode and username configuration remain
+ * available without interrupting private creation.
+ *
+ * The Collection workspace handles these considerations
+ * in greater detail when the creator chooses to publish.
+ * ======================================================= */
+
+function CollectionAccountContext({
+  profile,
+}: {
+  profile: ProfileRow
+}) {
+  const publicProfileHref =
+    profile.username
+      ? `/u/${encodeURIComponent(
+          profile.username
+        )}`
+      : null
+
+  const needsCreatorMode =
+    !profile.creator_mode_enabled
+
+  const needsUsername =
+    !profile.username
+
   return (
-    <div className="rounded-2xl border border-amber-500/25 bg-amber-500/[0.07] px-4 py-3">
-      <p className="text-sm font-semibold text-amber-200">
-        Creator Mode is inactive
-      </p>
+    <footer className="mt-10 border-t border-neutral-900 pt-5 sm:mt-12">
+      {needsCreatorMode ||
+      needsUsername ? (
+        <div className="mb-4">
+          <p className="max-w-md text-xs leading-6 text-neutral-500">
+            You can start your Collection
+            now and configure your public
+            creator profile whenever
+            you are ready.
+          </p>
+        </div>
+      ) : null}
 
-      <p className="mt-1 text-xs leading-5 text-amber-200/70">
-        You can prepare this collection
-        now, but it will not appear on your
-        public creator profile until
-        Creator Mode is enabled.
-      </p>
-
-      <Link
-        href="/profile/creator"
-        className="mt-3 inline-flex items-center text-xs font-semibold text-amber-200 underline decoration-amber-400/40 underline-offset-4 transition hover:text-white"
-      >
-        Manage Creator Mode
-      </Link>
-    </div>
-  )
-}
-
-function UsernameNotice() {
-  return (
-    <div className="rounded-2xl border border-cyan-500/20 bg-cyan-500/[0.06] px-4 py-3">
-      <p className="text-sm font-semibold text-cyan-200">
-        Public URL unavailable
-      </p>
-
-      <p className="mt-1 text-xs leading-5 text-cyan-200/70">
-        Add a username in your profile
-        settings before publishing or
-        sharing public collection routes.
-      </p>
-
-      <Link
-        href="/profile"
-        className="mt-3 inline-flex items-center text-xs font-semibold text-cyan-200 underline decoration-cyan-400/40 underline-offset-4 transition hover:text-white"
-      >
-        Open Profile Settings
-      </Link>
-    </div>
+      
+    </footer>
   )
 }
 
 /* =========================================================
- * Form
+ * Lightweight Collection creation form
+ *
+ * Required:
+ *   - Title
+ *
+ * Optional:
+ *   - City
+ *
+ * Deferred to the Collection workspace:
+ *   - Description
+ *   - Category
+ *   - Cover image
+ *   - Photos and videos
+ *   - Collection places
+ *   - Visibility
+ *   - Featured placement
+ *
+ * A creator should be able to begin building without
+ * completing their entire Collection configuration.
  * ======================================================= */
 
 function NewCollectionForm({
@@ -254,141 +268,110 @@ function NewCollectionForm({
 }) {
   return (
     <section
-      aria-labelledby="new-collection-form-title"
-      className="w-full min-w-0 overflow-hidden rounded-[1.75rem] border border-neutral-800/90 bg-neutral-950/75 shadow-2xl shadow-black/20"
+      aria-label="Start a new Collection"
+      className="w-full min-w-0"
     >
-      <div className="border-b border-neutral-800/80 px-4 py-4 sm:px-5">
-        <p className="text-xs font-semibold uppercase tracking-[0.2em] text-neutral-500">
-          Collection details
-        </p>
-
-        <h2
-          id="new-collection-form-title"
-          className="mt-1 text-lg font-semibold text-white"
-        >
-          Define the collection
-        </h2>
-
-        <p className="mt-1 text-xs leading-5 text-neutral-500">
-          Start with a clear title and
-          description. You can add and
-          organize collection items after
-          creation.
-        </p>
-      </div>
-
       <form
-        action={createCollectionFormAction}
-        className="space-y-5 p-4 sm:p-5"
+        action={
+          createCollectionFormAction
+        }
+        className="space-y-6"
       >
         <input
           type="hidden"
           name="sort_order"
-          value={nextSortOrder}
+          value={
+            nextSortOrder
+          }
         />
 
         <FormField
           id="collection-title"
-          label="Title"
-          required
-          description="Use a specific, descriptive title. This title also determines the initial public URL slug."
+          label="Collection name"
         >
           <input
             id="collection-title"
             name="title"
             type="text"
             required
-            autoFocus
             autoComplete="off"
             maxLength={160}
-            placeholder="Chicago Date Night"
-            className={inputClassName}
+            placeholder="Give your Collection a name"
+            className={[
+              inputClassName,
+              'font-medium',
+            ].join(' ')}
           />
         </FormField>
 
         <FormField
-          id="collection-description"
-          label="Description"
-          description="Explain what the collection contains and why it is useful."
+          id="collection-city"
+          label="City"
+          optional
+          description="Choose a city to start adding places right away."
         >
-          <textarea
-            id="collection-description"
-            name="description"
-            rows={5}
-            maxLength={1000}
-            placeholder="A curated route through intimate restaurants, cocktail bars, and late-night stops."
-            className={`${inputClassName} resize-y leading-6`}
-          />
-        </FormField>
-
-        <div className="grid min-w-0 gap-4 sm:grid-cols-2">
-          <FormField
+          <select
             id="collection-city"
-            label="City"
-          >
-            <input
-              id="collection-city"
-              name="city"
-              type="text"
-              autoComplete="address-level2"
-              maxLength={160}
-              placeholder="Chicago"
-              className={inputClassName}
-            />
-          </FormField>
+            name="city"
+            defaultValue=""
+            className={[
+              inputClassName,
 
-          <FormField
-            id="collection-category"
-            label="Category"
-          >
-            <input
-              id="collection-category"
-              name="category"
-              type="text"
-              autoComplete="off"
-              maxLength={120}
-              placeholder="Date Night"
-              className={inputClassName}
-            />
-          </FormField>
-        </div>
+              'appearance-auto',
 
-        <FormField
-          id="collection-cover-image"
-          label="Cover image URL"
-          description="Use a public http:// or https:// image URL. Local and private-network URLs are rejected."
-        >
-          <input
-            id="collection-cover-image"
-            name="cover_image_url"
-            type="url"
-            inputMode="url"
-            autoComplete="url"
-            maxLength={2048}
-            placeholder="https://example.com/collection-cover.jpg"
-            className={inputClassName}
-          />
+              '[color-scheme:dark]',
+            ].join(' ')}
+          >
+            <option value="">
+              Select a city
+            </option>
+
+            {SUPPORTED_CITIES.map(
+              (city) => (
+                <option
+                  key={
+                    city.value
+                  }
+                  value={
+                    city.value
+                  }
+                >
+                  {
+                    city.label
+                  }
+                </option>
+              )
+            )}
+          </select>
         </FormField>
-
-        <VisibilitySelector />
-
-        <FeaturedSelector />
 
         <CreationDisclosure />
 
-        <div className="flex flex-col-reverse gap-3 border-t border-neutral-800/80 pt-5 sm:flex-row sm:items-center sm:justify-end">
-          <Link
-            href="/profile/creator/collections"
-            className="inline-flex items-center justify-center rounded-full border border-neutral-800 bg-black/30 px-5 py-2.5 text-sm font-medium text-neutral-300 transition hover:border-neutral-600 hover:bg-neutral-900 hover:text-white"
-          >
-            Cancel
-          </Link>
-
+        <div className="pt-2">
           <button
             type="submit"
-            className="inline-flex items-center justify-center rounded-full bg-indigo-400 px-5 py-2.5 text-sm font-semibold text-black transition hover:bg-indigo-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-300 focus-visible:ring-offset-2 focus-visible:ring-offset-neutral-950"
+            className={[
+              'inline-flex min-h-14 w-full items-center justify-between gap-4',
+
+              'rounded-full bg-white px-6 py-4',
+
+              'text-sm font-semibold text-black',
+
+              'transition-colors hover:bg-neutral-200 active:bg-neutral-300',
+
+              'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white',
+
+              'focus-visible:ring-offset-4 focus-visible:ring-offset-black',
+            ].join(' ')}
           >
-            Create Collection
+            <span className="flex-1 text-center">
+              Create Collection
+            </span>
+
+            <ArrowRight
+              aria-hidden="true"
+              className="h-5 w-5 shrink-0"
+            />
           </button>
         </div>
       </form>
@@ -396,103 +379,34 @@ function NewCollectionForm({
   )
 }
 
-function VisibilitySelector() {
-  return (
-    <fieldset className="min-w-0">
-      <legend className="text-sm font-medium text-neutral-200">
-        Visibility
-      </legend>
-
-      <p className="mt-1 text-xs leading-5 text-neutral-600">
-        Private is the safest default. You
-        can publish the collection after
-        reviewing it.
-      </p>
-
-      <div className="mt-3 grid min-w-0 gap-3 sm:grid-cols-2">
-        <label className="flex cursor-pointer items-start gap-3 rounded-2xl border border-cyan-500/25 bg-cyan-500/[0.05] p-4 transition hover:border-cyan-400/40">
-          <input
-            type="radio"
-            name="visibility"
-            value="private"
-            defaultChecked
-            className="mt-0.5 h-4 w-4 shrink-0 accent-cyan-400"
-          />
-
-          <span className="min-w-0">
-            <span className="block text-sm font-semibold text-white">
-              Private
-            </span>
-
-            <span className="mt-1 block text-xs leading-5 text-neutral-500">
-              Visible only inside your
-              creator collection manager.
-            </span>
-          </span>
-        </label>
-
-        <label className="flex cursor-pointer items-start gap-3 rounded-2xl border border-neutral-800 bg-black/30 p-4 transition hover:border-indigo-500/40">
-          <input
-            type="radio"
-            name="visibility"
-            value="public"
-            className="mt-0.5 h-4 w-4 shrink-0 accent-indigo-400"
-          />
-
-          <span className="min-w-0">
-            <span className="block text-sm font-semibold text-white">
-              Public
-            </span>
-
-            <span className="mt-1 block text-xs leading-5 text-neutral-500">
-              Eligible to appear on your
-              creator profile and public
-              collection routes.
-            </span>
-          </span>
-        </label>
-      </div>
-    </fieldset>
-  )
-}
-
-function FeaturedSelector() {
-  return (
-    <label className="flex cursor-pointer items-start gap-3 rounded-2xl border border-indigo-500/20 bg-indigo-500/[0.05] p-4">
-      <input
-        type="checkbox"
-        name="featured"
-        className="mt-0.5 h-4 w-4 shrink-0 accent-indigo-400"
-      />
-
-      <span className="min-w-0">
-        <span className="block text-sm font-semibold text-white">
-          Feature this collection
-        </span>
-
-        <span className="mt-1 block text-xs leading-5 text-neutral-500">
-          Featured public collections
-          receive priority on your creator
-          profile. Private collections are
-          not shown publicly even when
-          marked featured.
-        </span>
-      </span>
-    </label>
-  )
-}
+/* =========================================================
+ * Creation disclosure
+ *
+ * Creating a Collection does not publish it.
+ *
+ * The user explicitly decides whether to make it public
+ * from within the Collection workspace.
+ * ======================================================= */
 
 function CreationDisclosure() {
   return (
-    <div className="rounded-2xl border border-neutral-800 bg-black/25 px-4 py-3">
-      <p className="text-xs leading-5 text-neutral-500">
-        Creating this collection does not
-        add venues, routes, properties, or
-        snapshots automatically. After
-        creation, open the collection
-        manager to add and organize its
-        contents.
-      </p>
+    <div className="flex min-w-0 items-start gap-3 rounded-xl bg-neutral-900/60 px-4 py-3.5">
+      <LockKeyhole
+        aria-hidden="true"
+        className="mt-0.5 h-4 w-4 shrink-0 text-neutral-400"
+      />
+
+      <div className="min-w-0">
+        <p className="text-sm font-medium text-neutral-200">
+          Private until you publish
+        </p>
+
+        <p className="mt-1 text-xs leading-5 text-neutral-500">
+          Add places, photos and your
+          own details before deciding
+          whether to share it.
+        </p>
+      </div>
     </div>
   )
 }
@@ -504,13 +418,13 @@ function CreationDisclosure() {
 function FormField({
   id,
   label,
-  required = false,
+  optional = false,
   description,
   children,
 }: {
   id: string
   label: string
-  required?: boolean
+  optional?: boolean
   description?: string
   children: React.ReactNode
 }) {
@@ -522,20 +436,19 @@ function FormField({
       >
         {label}
 
-        {required ? (
-          <span className="text-cyan-400">
-            {' '}
-            *
+        {optional ? (
+          <span className="ml-2 text-xs font-normal text-neutral-500">
+            Optional
           </span>
         ) : null}
       </label>
 
-      <div className="mt-2">
+      <div className="mt-2.5">
         {children}
       </div>
 
       {description ? (
-        <p className="mt-1.5 text-xs leading-5 text-neutral-600">
+        <p className="mt-2 text-xs leading-5 text-neutral-500">
           {description}
         </p>
       ) : null}
@@ -544,13 +457,36 @@ function FormField({
 }
 
 const inputClassName = [
-  'w-full min-w-0 rounded-xl border border-neutral-800 bg-black px-3 py-2.5 text-sm text-white outline-none transition',
-  'placeholder:text-neutral-700',
-  'focus:border-cyan-500 focus-visible:ring-2 focus-visible:ring-cyan-400/40',
+  'min-h-14 w-full min-w-0 rounded-xl',
+
+  'border border-neutral-800 bg-neutral-900/60',
+
+  'px-4 py-3.5 text-base text-white',
+
+  'outline-none transition-colors',
+
+  'placeholder:text-neutral-500',
+
+  'hover:border-neutral-700',
+
+  'focus:border-neutral-500',
+
+  'focus-visible:ring-2 focus-visible:ring-white/20',
 ].join(' ')
 
 /* =========================================================
  * Server form action
+ *
+ * Preserve the existing authoritative Collection creation
+ * action and its validation, authentication, persistence,
+ * capacity, slug-allocation and reputation behavior.
+ *
+ * The new creation surface establishes a private,
+ * unfeatured Collection.
+ *
+ * These initial visibility and featured values are
+ * assigned server-side rather than accepted from
+ * manipulable hidden form inputs.
  * ======================================================= */
 
 async function createCollectionFormAction(
@@ -561,30 +497,29 @@ async function createCollectionFormAction(
   const result =
     await createCreatorCollectionAction({
       title:
-        formData.get('title'),
+        formData.get(
+          'title'
+        ),
 
       description:
-        formData.get(
-          'description'
-        ),
+        null,
 
       cover_image_url:
-        formData.get(
-          'cover_image_url'
-        ),
+        null,
 
       city:
-        formData.get('city'),
+        formData.get(
+          'city'
+        ),
 
       category:
-        formData.get('category'),
+        null,
 
       visibility:
-        formData.get('visibility'),
+        'private',
 
       featured:
-        formData.get('featured') ===
-        'on',
+        false,
 
       sort_order:
         formData.get(
@@ -592,21 +527,43 @@ async function createCollectionFormAction(
         ),
     })
 
-  if (!result.success) {
+  if (
+    !result.success
+  ) {
     redirectToNewCollectionError(
       result
     )
   }
 
+  /*
+   * Use the authoritative Collection identifier returned
+   * by the successful creation action.
+   *
+   * Do not derive the destination from the title,
+   * generated slug or client-provided identifiers.
+   */
+  const collectionId =
+    result.data.collection.id
+
   const query =
     new URLSearchParams({
-      status: 'success',
+      status:
+        'success',
+
       message:
         'Collection created successfully.',
     })
 
+  /*
+   * Continue directly into the shared Collection workspace.
+   *
+   * The creator can immediately add places, upload photos,
+   * edit their details and choose when to publish.
+   */
   redirect(
-    `/profile/creator/collections?${query.toString()}`
+    `/profile/creator/collections/${encodeURIComponent(
+      collectionId
+    )}?${query.toString()}`
   )
 }
 
@@ -624,7 +581,8 @@ async function loadNewCollectionPageData(): Promise<{
   const {
     data: { user },
     error: authError,
-  } = await supabase.auth.getUser()
+  } =
+    await supabase.auth.getUser()
 
   if (authError) {
     console.error(
@@ -768,7 +726,9 @@ function getFirstFieldError(
     'sort_order',
   ] as const
 
-  for (const field of preferredOrder) {
+  for (
+    const field of preferredOrder
+  ) {
     const message =
       fieldErrors[field]?.[0]
 
@@ -812,7 +772,8 @@ function normalizeProfileRow(
   }
 
   return {
-    id: expectedUserId,
+    id:
+      expectedUserId,
 
     username:
       normalizeNullableText(

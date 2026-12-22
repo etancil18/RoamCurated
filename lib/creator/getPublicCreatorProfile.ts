@@ -1054,6 +1054,7 @@ function toCreatorCollectionMediaRecord(
     poster_path: null,
     caption: null,
     alt_text: null,
+    venue_id: null,
     width: null,
     height: null,
     duration_seconds: null,

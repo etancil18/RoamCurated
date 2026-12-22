@@ -1,11 +1,12 @@
-
 'use client'
 
 import {
   useEffect,
+  useId,
   useMemo,
+  useRef,
   useState,
-  useTransition,
+  type PointerEvent,
 } from 'react'
 import Link from 'next/link'
 import {
@@ -14,6 +15,9 @@ import {
   ArrowUp,
   Building2,
   CalendarDays,
+  Check,
+  ChevronDown,
+  Ellipsis,
   ExternalLink,
   FolderOpen,
   GripVertical,
@@ -177,14 +181,78 @@ type Feedback =
     }
   | null
 
+type ActiveDrag = {
+  pointerId: number
+  itemId: string
+}
+
+type DragPresentation = {
+  itemId: string
+  targetItemId: string | null
+} | null
+
+/* =========================================================
+ * Collection editor presentation
+ * ======================================================= */
+
+const SECONDARY_BUTTON_CLASS =
+  'inline-flex min-h-10 items-center justify-center gap-2 rounded-full border border-neutral-700 px-3.5 py-2 text-xs font-medium text-neutral-300 transition hover:border-neutral-500 hover:bg-neutral-900 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60 disabled:cursor-not-allowed disabled:opacity-40'
+
+const PRIMARY_BUTTON_CLASS =
+  'inline-flex min-h-11 items-center justify-center gap-2 rounded-full bg-white px-4 py-2.5 text-sm font-semibold text-black transition hover:bg-neutral-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-4 focus-visible:ring-offset-black'
+
+const POSITION_SELECT_CLASS =
+  'min-h-10 min-w-0 rounded-lg border border-neutral-700 bg-neutral-950 px-2.5 py-2 text-sm text-neutral-200 outline-none transition focus:border-neutral-400 focus:ring-2 focus:ring-white/10 disabled:cursor-not-allowed disabled:opacity-40'
+
 /* =========================================================
  * Main component
  * ======================================================= */
 
-export default function CollectionItemList({
+export default function CollectionItemList(
+  props: CollectionItemListProps
+) {
+  const normalizedCollectionId =
+    normalizeIdentifier(
+      props.collectionId
+    )
+
+  if (!normalizedCollectionId) {
+    return (
+      <InvalidCollectionState
+        className={
+          props.className ?? ''
+        }
+      />
+    )
+  }
+
+  /*
+   * Establish an independent list session whenever the
+   * parent Collection changes.
+   *
+   * Optimistic item state and pending drag state must not
+   * carry into another Collection.
+   */
+  return (
+    <CollectionItemListSession
+      key={normalizedCollectionId}
+      {...props}
+      collectionId={
+        normalizedCollectionId
+      }
+    />
+  )
+}
+
+/* =========================================================
+ * Collection-specific list session
+ * ======================================================= */
+
+function CollectionItemListSession({
   collectionId,
   initialItems,
   title = 'Collection items',
+  description,
   showHeading = true,
   editable = true,
   addItemHref,
@@ -194,6 +262,21 @@ export default function CollectionItemList({
   onItemsReordered,
   className = '',
 }: CollectionItemListProps) {
+  const headingId = useId()
+
+  const listRef =
+    useRef<HTMLOListElement | null>(
+      null
+    )
+
+  const mutationLockRef =
+    useRef(false)
+
+  const activeDragRef =
+    useRef<ActiveDrag | null>(
+      null
+    )
+
   const normalizedCollectionId =
     normalizeIdentifier(collectionId)
 
@@ -202,14 +285,40 @@ export default function CollectionItemList({
       () =>
         normalizeCollectionItems({
           items: initialItems,
+
           collectionId:
             normalizedCollectionId,
         }),
+
       [
         initialItems,
         normalizedCollectionId,
       ]
     )
+
+  /*
+   * Compare normalized server snapshots by content.
+   *
+   * A parent component may re-render without changing
+   * its authoritative Collection-item data.
+   */
+  const normalizedSnapshotKey =
+    useMemo(
+      () =>
+        JSON.stringify(
+          normalizedInitialItems
+        ),
+
+      [normalizedInitialItems]
+    )
+
+  const authoritativeSnapshotRef =
+    useRef({
+      key: normalizedSnapshotKey,
+
+      items:
+        normalizedInitialItems,
+    })
 
   const [
     items,
@@ -221,23 +330,65 @@ export default function CollectionItemList({
   const [
     pendingOperation,
     setPendingOperation,
-  ] = useState<PendingOperation>(null)
+  ] = useState<PendingOperation>(
+    null
+  )
 
   const [
     feedback,
     setFeedback,
-  ] = useState<Feedback>(null)
+  ] = useState<Feedback>(
+    null
+  )
 
   const [
-    isPending,
-    startTransition,
-  ] = useTransition()
+    reorderMode,
+    setReorderMode,
+  ] = useState(false)
 
+  const [
+    dragPresentation,
+    setDragPresentation,
+  ] = useState<DragPresentation>(
+    null
+  )
+
+  /*
+   * Reconcile authoritative server data.
+   *
+   * This preserves the existing prop synchronization
+   * behavior while avoiding unnecessary replacement of
+   * optimistic state on unrelated parent re-renders.
+   */
   useEffect(() => {
+    if (
+      authoritativeSnapshotRef
+        .current.key ===
+      normalizedSnapshotKey
+    ) {
+      return
+    }
+
+    authoritativeSnapshotRef.current =
+      {
+        key: normalizedSnapshotKey,
+
+        items:
+          normalizedInitialItems,
+      }
+
+    activeDragRef.current =
+      null
+
+    setDragPresentation(null)
+
     setItems(
       normalizedInitialItems
     )
-  }, [normalizedInitialItems])
+  }, [
+    normalizedInitialItems,
+    normalizedSnapshotKey,
+  ])
 
   const normalizedAddItemHref =
     normalizeInternalHref(
@@ -249,27 +400,174 @@ export default function CollectionItemList({
     typeof removeItemAction ===
       'function'
 
+  /*
+   * Reordering submits the complete presentation-item
+   * ID set.
+   *
+   * If normalization excluded an invalid or duplicate
+   * supplied record, do not submit a potentially
+   * incomplete ordering request.
+   */
+  const hasCompleteItemProjection =
+    normalizedInitialItems.length ===
+    initialItems.length
+
+  const supportsReordering =
+    typeof reorderItemsAction ===
+      'function'
+
   const canReorder =
     editable &&
-    typeof reorderItemsAction ===
-      'function' &&
+    supportsReordering &&
+    hasCompleteItemProjection &&
     items.length > 1
 
   const isBusy =
-    isPending ||
     pendingOperation !== null
 
-  function handleMove({
+  const showReorderControls =
+    reorderMode &&
+    canReorder
+
+  /*
+   * An active pointer interaction must not survive a
+   * change that makes ordering unavailable.
+   *
+   * Keep reorder-mode preference intact during temporary
+   * workspace-level mutation locks.
+   */
+  useEffect(() => {
+    if (
+      !canReorder ||
+      isBusy ||
+      !reorderMode
+    ) {
+      activeDragRef.current =
+        null
+
+      setDragPresentation(null)
+    }
+  }, [
+    canReorder,
+    isBusy,
+    reorderMode,
+  ])
+
+  useEffect(() => {
+    if (items.length < 2) {
+      setReorderMode(false)
+
+      activeDragRef.current =
+        null
+
+      setDragPresentation(null)
+    }
+  }, [items.length])
+
+  /* =======================================================
+   * Mutation coordination
+   * ===================================================== */
+
+  function beginMutation(
+    operation: Exclude<
+      PendingOperation,
+      null
+    >
+  ): boolean {
+    if (
+      mutationLockRef.current ||
+      isBusy
+    ) {
+      return false
+    }
+
+    mutationLockRef.current =
+      true
+
+    activeDragRef.current =
+      null
+
+    setDragPresentation(null)
+
+    setFeedback(null)
+
+    setPendingOperation(
+      operation
+    )
+
+    return true
+  }
+
+  function finishMutation() {
+    mutationLockRef.current =
+      false
+
+    setPendingOperation(
+      null
+    )
+  }
+
+  /**
+   * Restore optimistic state only when no newer
+   * authoritative Collection-item snapshot has arrived.
+   */
+  function restoreItemsAfterFailure(
+    previousItems: CollectionItemListItem[],
+
+    startingSnapshotKey: string
+  ) {
+    const latestSnapshot =
+      authoritativeSnapshotRef.current
+
+    setItems(
+      latestSnapshot.key ===
+        startingSnapshotKey
+        ? previousItems
+        : latestSnapshot.items
+    )
+  }
+
+  /* =======================================================
+   * Reorder mode
+   * ===================================================== */
+
+  function toggleReorderMode() {
+    if (!canReorder || isBusy) {
+      return
+    }
+
+    activeDragRef.current =
+      null
+
+    setDragPresentation(null)
+
+    setFeedback(null)
+
+    setReorderMode(
+      (current) => !current
+    )
+  }
+
+  /* =======================================================
+   * Persist Collection-item order
+   * ===================================================== */
+
+  async function moveItemToIndex({
     itemId,
-    direction,
+    targetIndex,
   }: {
     itemId: string
-    direction: 'up' | 'down'
+    targetIndex: number
   }) {
     if (
       !canReorder ||
       !normalizedCollectionId ||
-      isBusy
+      !reorderItemsAction ||
+      isBusy ||
+      mutationLockRef.current ||
+      !Number.isInteger(
+        targetIndex
+      )
     ) {
       return
     }
@@ -280,18 +578,11 @@ export default function CollectionItemList({
           item.id === itemId
       )
 
-    if (currentIndex < 0) {
-      return
-    }
-
-    const targetIndex =
-      direction === 'up'
-        ? currentIndex - 1
-        : currentIndex + 1
-
     if (
+      currentIndex < 0 ||
       targetIndex < 0 ||
-      targetIndex >= items.length
+      targetIndex >= items.length ||
+      currentIndex === targetIndex
     ) {
       return
     }
@@ -324,87 +615,437 @@ export default function CollectionItemList({
       nextItems.map(
         (item, index) => ({
           ...item,
-          sort_order: index,
+
+          sort_order:
+            index,
         })
       )
 
+    /*
+     * These IDs remain creator_collection_items.id values.
+     *
+     * Source venue IDs and suggestion IDs are never used
+     * as substitutes for presentation-item IDs.
+     */
     const collectionItemIds =
       normalizedNextItems.map(
         (item) => item.id
       )
 
-    setFeedback(null)
+    const startingSnapshotKey =
+      authoritativeSnapshotRef
+        .current.key
+
+    if (
+      !beginMutation({
+        type: 'reorder',
+        itemId,
+      })
+    ) {
+      return
+    }
+
     setItems(
       normalizedNextItems
     )
 
-    setPendingOperation({
-      type: 'reorder',
-      itemId,
-    })
+    try {
+      const result =
+        await reorderItemsAction({
+          collectionId:
+            normalizedCollectionId,
 
-    startTransition(() => {
-      void reorderItemsAction!({
-        collectionId:
-          normalizedCollectionId,
-        collectionItemIds,
+          collectionItemIds,
+        })
+
+      if (
+        result.success === false
+      ) {
+        restoreItemsAfterFailure(
+          previousItems,
+          startingSnapshotKey
+        )
+
+        setFeedback({
+          type: 'error',
+
+          message:
+            normalizeFeedbackMessage(
+              result.error
+            ) ??
+            'The collection-item order could not be saved.',
+        })
+
+        return
+      }
+
+      setFeedback({
+        type: 'success',
+
+        message:
+          `${movedItem.title} moved to position ${targetIndex + 1}.`,
       })
-        .then((result) => {
-          if (!result.success) {
-            setItems(
-              previousItems
-            )
 
-            setFeedback({
-              type: 'error',
-              message:
-                normalizeFeedbackMessage(
-                  result.error
-                ) ??
-                'The collection-item order could not be saved.',
-            })
+      /*
+       * A presentation callback is not part of the
+       * persisted server mutation.
+       *
+       * A callback failure must not roll back a
+       * successfully saved Collection-item order.
+       */
+      try {
+        onItemsReordered?.(
+          collectionItemIds
+        )
+      } catch (callbackError) {
+        console.error(
+          '[CollectionItemList] Reorder callback failed:',
+          callbackError
+        )
+      }
+    } catch (error) {
+      console.error(
+        '[CollectionItemList] Reorder failed:',
+        error
+      )
 
-            return
-          }
+      restoreItemsAfterFailure(
+        previousItems,
+        startingSnapshotKey
+      )
 
-          setFeedback({
-            type: 'success',
-            message:
-              'Collection-item order updated.',
-          })
+      setFeedback({
+        type: 'error',
 
-          onItemsReordered?.(
-            collectionItemIds
-          )
-        })
-        .catch((error: unknown) => {
-          console.error(
-            '[CollectionItemList] Reorder failed:',
-            error
-          )
+        message:
+          'The collection-item order could not be verified. Refresh the page before trying again.',
+      })
+    } finally {
+      finishMutation()
+    }
+  }
 
-          setItems(previousItems)
+  /**
+   * Accessible incremental ordering.
+   *
+   * Retain the original move-up and move-down
+   * interaction independently of pointer dragging.
+   */
+  function handleMove({
+    itemId,
+    direction,
+  }: {
+    itemId: string
+    direction: 'up' | 'down'
+  }) {
+    const currentIndex =
+      items.findIndex(
+        (item) =>
+          item.id === itemId
+      )
 
-          setFeedback({
-            type: 'error',
-            message:
-              'The collection-item order could not be saved. Refresh the page and try again.',
-          })
-        })
-        .finally(() => {
-          setPendingOperation(null)
-        })
+    if (currentIndex < 0) {
+      return
+    }
+
+    const targetIndex =
+      direction === 'up'
+        ? currentIndex - 1
+        : currentIndex + 1
+
+    void moveItemToIndex({
+      itemId,
+      targetIndex,
     })
   }
 
-  function handleRemove(
+  /* =======================================================
+   * Pointer-based direct reordering
+   *
+   * Pointer events support mouse, touch and pen input
+   * without requiring an additional drag-and-drop library.
+   *
+   * Dragging only updates transient presentation state.
+   * The complete order is persisted once on release.
+   * ===================================================== */
+
+  function resolvePointerTarget(
+    clientX: number,
+    clientY: number
+  ): string | null {
+    const list =
+      listRef.current
+
+    if (!list) {
+      return null
+    }
+
+    const target =
+      document.elementFromPoint(
+        clientX,
+        clientY
+      )
+
+    const targetItem =
+      target?.closest<HTMLElement>(
+        '[data-collection-item-id]'
+      )
+
+    if (
+      !targetItem ||
+      !list.contains(
+        targetItem
+      )
+    ) {
+      return null
+    }
+
+    const targetItemId =
+      targetItem.dataset
+        .collectionItemId
+
+    if (
+      !targetItemId ||
+      !items.some(
+        (item) =>
+          item.id ===
+          targetItemId
+      )
+    ) {
+      return null
+    }
+
+    return targetItemId
+  }
+
+  function handleDragStart(
+    event: PointerEvent<HTMLSpanElement>,
+
+    itemId: string
+  ) {
+    if (
+      !showReorderControls ||
+      isBusy ||
+      mutationLockRef.current ||
+      activeDragRef.current ||
+      !event.isPrimary
+    ) {
+      return
+    }
+
+    if (
+      event.pointerType === 'mouse' &&
+      event.button !== 0
+    ) {
+      return
+    }
+
+    if (
+      !items.some(
+        (item) =>
+          item.id === itemId
+      )
+    ) {
+      return
+    }
+
+    event.preventDefault()
+
+    try {
+      event.currentTarget.setPointerCapture(
+        event.pointerId
+      )
+    } catch {
+      return
+    }
+
+    activeDragRef.current = {
+      pointerId:
+        event.pointerId,
+
+      itemId,
+    }
+
+    setDragPresentation({
+      itemId,
+
+      targetItemId:
+        itemId,
+    })
+
+    setFeedback(null)
+  }
+
+  function handleDragMove(
+    event: PointerEvent<HTMLSpanElement>
+  ) {
+    const activeDrag =
+      activeDragRef.current
+
+    if (
+      !activeDrag ||
+      activeDrag.pointerId !==
+        event.pointerId
+    ) {
+      return
+    }
+
+    if (
+      !showReorderControls ||
+      isBusy
+    ) {
+      activeDragRef.current =
+        null
+
+      setDragPresentation(null)
+
+      return
+    }
+
+    const targetItemId =
+      resolvePointerTarget(
+        event.clientX,
+        event.clientY
+      )
+
+    setDragPresentation(
+      (current) => {
+        if (
+          current &&
+          current.itemId ===
+            activeDrag.itemId &&
+          current.targetItemId ===
+            targetItemId
+        ) {
+          return current
+        }
+
+        return {
+          itemId:
+            activeDrag.itemId,
+
+          targetItemId,
+        }
+      }
+    )
+  }
+
+  function handleDragEnd(
+    event: PointerEvent<HTMLSpanElement>
+  ) {
+    const activeDrag =
+      activeDragRef.current
+
+    if (
+      !activeDrag ||
+      activeDrag.pointerId !==
+        event.pointerId
+    ) {
+      return
+    }
+
+    activeDragRef.current =
+      null
+
+    setDragPresentation(
+      null
+    )
+
+    if (
+      event.currentTarget.hasPointerCapture(
+        event.pointerId
+      )
+    ) {
+      event.currentTarget.releasePointerCapture(
+        event.pointerId
+      )
+    }
+
+    if (
+      !showReorderControls ||
+      isBusy
+    ) {
+      return
+    }
+
+    const targetItemId =
+      resolvePointerTarget(
+        event.clientX,
+        event.clientY
+      )
+
+    if (
+      !targetItemId ||
+      targetItemId ===
+        activeDrag.itemId
+    ) {
+      return
+    }
+
+    const targetIndex =
+      items.findIndex(
+        (item) =>
+          item.id ===
+          targetItemId
+      )
+
+    if (targetIndex < 0) {
+      return
+    }
+
+    void moveItemToIndex({
+      itemId:
+        activeDrag.itemId,
+
+      targetIndex,
+    })
+  }
+
+  function handleDragCancel(
+    event: PointerEvent<HTMLSpanElement>
+  ) {
+    const activeDrag =
+      activeDragRef.current
+
+    if (
+      !activeDrag ||
+      activeDrag.pointerId !==
+        event.pointerId
+    ) {
+      return
+    }
+
+    activeDragRef.current =
+      null
+
+    setDragPresentation(
+      null
+    )
+  }
+
+  /* =======================================================
+   * Remove Collection item
+   * ===================================================== */
+
+  async function handleRemove(
     item: CollectionItemListItem
   ) {
     if (
       !canRemove ||
+      !removeItemAction ||
       !normalizedCollectionId ||
       isBusy ||
+      mutationLockRef.current ||
       item.item_type === 'venue_submission'
+    ) {
+      return
+    }
+
+    if (
+      !items.some(
+        (candidate) =>
+          candidate.id === item.id
+      )
     ) {
       return
     }
@@ -437,72 +1078,102 @@ export default function CollectionItemList({
             index
           ) => ({
             ...candidate,
-            sort_order: index,
+
+            sort_order:
+              index,
           })
         )
 
-    setFeedback(null)
-    setItems(nextItems)
+    const startingSnapshotKey =
+      authoritativeSnapshotRef
+        .current.key
 
-    setPendingOperation({
-      type: 'remove',
-      itemId: item.id,
-    })
+    if (
+      !beginMutation({
+        type: 'remove',
 
-    startTransition(() => {
-      void removeItemAction!({
-        collectionId:
-          normalizedCollectionId,
-        collectionItemId:
+        itemId:
           item.id,
       })
-        .then((result) => {
-          if (!result.success) {
-            setItems(
-              previousItems
-            )
+    ) {
+      return
+    }
 
-            setFeedback({
-              type: 'error',
-              message:
-                normalizeFeedbackMessage(
-                  result.error
-                ) ??
-                'The item could not be removed from the collection.',
-            })
+    setItems(nextItems)
 
-            return
-          }
+    try {
+      const result =
+        await removeItemAction({
+          collectionId:
+            normalizedCollectionId,
 
-          setFeedback({
-            type: 'success',
-            message:
-              'Item removed from the collection.',
-          })
-
-          onItemRemoved?.(
-            item.id
-          )
+          collectionItemId:
+            item.id,
         })
-        .catch((error: unknown) => {
-          console.error(
-            '[CollectionItemList] Removal failed:',
-            error
-          )
 
-          setItems(previousItems)
+      if (
+        result.success === false
+      ) {
+        restoreItemsAfterFailure(
+          previousItems,
+          startingSnapshotKey
+        )
 
-          setFeedback({
-            type: 'error',
-            message:
-              'The item could not be removed. Refresh the page and try again.',
-          })
+        setFeedback({
+          type: 'error',
+
+          message:
+            normalizeFeedbackMessage(
+              result.error
+            ) ??
+            'The item could not be removed from the collection.',
         })
-        .finally(() => {
-          setPendingOperation(null)
-        })
-    })
+
+        return
+      }
+
+      setFeedback({
+        type: 'success',
+
+        message:
+          `${item.title} removed from the Collection.`,
+      })
+
+      try {
+        onItemRemoved?.(
+          item.id
+        )
+      } catch (callbackError) {
+        console.error(
+          '[CollectionItemList] Removal callback failed:',
+          callbackError
+        )
+      }
+    } catch (error) {
+      console.error(
+        '[CollectionItemList] Removal failed:',
+        error
+      )
+
+      restoreItemsAfterFailure(
+        previousItems,
+        startingSnapshotKey
+      )
+
+      setFeedback({
+        type: 'error',
+
+        message:
+          'The item removal could not be verified. Refresh the page before trying again.',
+      })
+    } finally {
+      finishMutation()
+    }
   }
+
+  /* =======================================================
+   * Presentation
+   * ===================================================== */
 
   if (!normalizedCollectionId) {
     return (
@@ -516,8 +1187,13 @@ export default function CollectionItemList({
     <section
       aria-labelledby={
         showHeading
-          ? 'creator-collection-items-title'
+          ? headingId
           : undefined
+      }
+      aria-label={
+        showHeading
+          ? undefined
+          : 'Collection items'
       }
       className={[
         'w-full min-w-0',
@@ -528,8 +1204,14 @@ export default function CollectionItemList({
     >
       {showHeading ? (
         <CollectionItemsHeading
+          headingId={headingId}
           title={title}
-          itemCount={items.length}
+          description={
+            description
+          }
+          itemCount={
+            items.length
+          }
           addItemHref={
             editable
               ? normalizedAddItemHref
@@ -538,13 +1220,106 @@ export default function CollectionItemList({
         />
       ) : null}
 
+      {supportsReordering &&
+      editable &&
+      items.length > 1 ? (
+        <div
+          className={[
+            'flex flex-wrap items-center justify-between gap-3',
+
+            showHeading
+              ? 'mt-4'
+              : '',
+          ]
+            .filter(Boolean)
+            .join(' ')}
+        >
+          {showReorderControls ? (
+            <p className="max-w-[280px] text-xs leading-5 text-neutral-400">
+              Drag an item or choose
+              its position.
+            </p>
+          ) : (
+            <span />
+          )}
+
+          <button
+            type="button"
+            aria-pressed={
+              reorderMode
+            }
+            disabled={
+              isBusy ||
+              !canReorder
+            }
+            onClick={
+              toggleReorderMode
+            }
+            className={
+              SECONDARY_BUTTON_CLASS
+            }
+          >
+            {reorderMode ? (
+              <>
+                <Check
+                  aria-hidden="true"
+                  className="h-4 w-4"
+                />
+
+                Done
+              </>
+            ) : (
+              <>
+                <GripVertical
+                  aria-hidden="true"
+                  className="h-4 w-4"
+                />
+
+                Reorder
+              </>
+            )}
+          </button>
+        </div>
+      ) : null}
+
+      {editable &&
+      supportsReordering &&
+      !hasCompleteItemProjection ? (
+        <div
+          role="status"
+          className="mt-3 rounded-xl border border-amber-500/20 bg-amber-500/[0.05] px-3 py-3 text-xs leading-5 text-amber-200"
+        >
+          Some Collection items could
+          not be verified. Refresh the
+          Collection before changing
+          their order.
+        </div>
+      ) : null}
+
+      {pendingOperation ? (
+        <div
+          role="status"
+          className="mt-3 flex items-center gap-2 text-xs leading-5 text-neutral-400"
+        >
+          <Loader2
+            aria-hidden="true"
+            className="h-3.5 w-3.5 animate-spin"
+          />
+
+          {
+            pendingOperation.type ===
+            'remove'
+              ? 'Removing item...'
+              : 'Saving order...'
+          }
+        </div>
+      ) : null}
+
       {feedback ? (
         <CollectionItemFeedback
           feedback={feedback}
           className={
-            showHeading
-              ? 'mt-4'
-              : ''
+            'mt-3'
           }
         />
       ) : null}
@@ -559,19 +1334,22 @@ export default function CollectionItemList({
           className={
             showHeading ||
             feedback
-              ? 'mt-5'
+              ? 'mt-4'
               : ''
           }
         />
       ) : (
         <ol
+          ref={listRef}
           aria-label="Items in this creator collection"
           aria-busy={isBusy}
           className={[
-            'space-y-3',
+            'divide-y divide-neutral-800/80',
+
             showHeading ||
-            feedback
-              ? 'mt-5'
+            feedback ||
+            supportsReordering
+              ? 'mt-3'
               : '',
           ]
             .filter(Boolean)
@@ -587,15 +1365,52 @@ export default function CollectionItemList({
                   ?.itemId ===
                 item.id
 
+              const isDraggedItem =
+                dragPresentation
+                  ?.itemId ===
+                item.id
+
+              const isDropTarget =
+                Boolean(
+                  dragPresentation &&
+                  dragPresentation
+                    .itemId !==
+                    item.id &&
+                  dragPresentation
+                    .targetItemId ===
+                    item.id
+                )
+
               return (
                 <li
                   key={item.id}
-                  className="min-w-0"
+                  data-collection-item-id={
+                    item.id
+                  }
+                  className={[
+                    'relative min-w-0 rounded-lg transition-colors',
+
+                    isDraggedItem
+                      ? 'opacity-50'
+                      : '',
+
+                    isDropTarget
+                      ? 'bg-white/[0.06] ring-1 ring-inset ring-white/40'
+                      : '',
+                  ]
+                    .filter(Boolean)
+                    .join(' ')}
                 >
                   <CollectionItemCard
                     item={item}
                     position={
                       index + 1
+                    }
+                    itemCount={
+                      items.length
+                    }
+                    reorderMode={
+                      showReorderControls
                     }
                     canMoveUp={
                       canReorder &&
@@ -604,24 +1419,23 @@ export default function CollectionItemList({
                     canMoveDown={
                       canReorder &&
                       index <
-                        items.length -
-                          1
+                        items.length - 1
                     }
                     canRemove={
                       canRemove
                     }
+                    disabled={
+                      isBusy ||
+                      dragPresentation !== null
+                    }
                     pending={
                       itemPending
-                    }
-                    pendingType={
-                      itemPending
-                        ? pendingOperation!.type
-                        : null
                     }
                     onMoveUp={() =>
                       handleMove({
                         itemId:
                           item.id,
+
                         direction:
                           'up',
                       })
@@ -630,14 +1444,43 @@ export default function CollectionItemList({
                       handleMove({
                         itemId:
                           item.id,
+
                         direction:
                           'down',
                       })
                     }
+                    onMoveToPosition={(
+                      position
+                    ) =>
+                      void moveItemToIndex({
+                        itemId:
+                          item.id,
+
+                        targetIndex:
+                          position - 1,
+                      })
+                    }
                     onRemove={() =>
-                      handleRemove(
+                      void handleRemove(
                         item
                       )
+                    }
+                    onDragStart={(
+                      event
+                    ) =>
+                      handleDragStart(
+                        event,
+                        item.id
+                      )
+                    }
+                    onDragMove={
+                      handleDragMove
+                    }
+                    onDragEnd={
+                      handleDragEnd
+                    }
+                    onDragCancel={
+                      handleDragCancel
                     }
                   />
                 </li>
@@ -651,7 +1494,7 @@ export default function CollectionItemList({
       editable &&
       normalizedAddItemHref &&
       items.length > 0 ? (
-        <div className="mt-5">
+        <div className="mt-4">
           <AddCollectionItemLink
             href={
               normalizedAddItemHref
@@ -668,54 +1511,50 @@ export default function CollectionItemList({
  * ======================================================= */
 
 function CollectionItemsHeading({
+  headingId,
   title,
+  description,
   itemCount,
   addItemHref,
 }: {
+  headingId: string
   title: string
+  description?: string
   itemCount: number
   addItemHref: string | null
 }) {
   return (
-    <div className="flex min-w-0 flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+    <div className="flex min-w-0 flex-wrap items-center justify-between gap-4">
       <div className="min-w-0">
-        <div className="flex min-w-0 items-center gap-2">
-          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-indigo-500/20 bg-indigo-500/10 text-indigo-300">
-            <FolderOpen
-              aria-hidden="true"
-              className="h-4 w-4"
-            />
-          </span>
-
-          <p className="text-xs font-semibold uppercase tracking-[0.22em] text-indigo-400">
-            Collection contents
-          </p>
-        </div>
-
         <h2
-          id="creator-collection-items-title"
-          className="mt-3 break-words text-xl font-semibold tracking-tight text-white"
+          id={headingId}
+          className="break-words text-lg font-semibold tracking-tight text-white"
         >
           {title}
         </h2>
-      </div>
 
-      <div className="flex shrink-0 flex-wrap items-center gap-2">
-        <span className="inline-flex items-center gap-2 rounded-full border border-neutral-800 bg-black/30 px-3 py-1.5 text-xs font-semibold text-neutral-400">
-          <FolderOpen
-            aria-hidden="true"
-            className="h-3.5 w-3.5 text-indigo-400"
-          />
-
+        <p className="mt-1 text-xs text-neutral-400">
           {itemCount.toLocaleString()}
-        </span>
+          {' '}
+          {
+            itemCount === 1
+              ? 'item'
+              : 'items'
+          }
+        </p>
 
-        {addItemHref ? (
-          <AddCollectionItemLink
-            href={addItemHref}
-          />
+        {description?.trim() ? (
+          <p className="mt-2 max-w-lg break-words text-sm leading-6 text-neutral-400">
+            {description}
+          </p>
         ) : null}
       </div>
+
+      {addItemHref ? (
+        <AddCollectionItemLink
+          href={addItemHref}
+        />
+      ) : null}
     </div>
   )
 }
@@ -728,46 +1567,70 @@ function AddCollectionItemLink({
   return (
     <Link
       href={href}
-      className="inline-flex items-center justify-center gap-2 rounded-full bg-indigo-400 px-4 py-2 text-sm font-semibold text-black transition hover:bg-indigo-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-300 focus-visible:ring-offset-2 focus-visible:ring-offset-black"
+      className={
+        PRIMARY_BUTTON_CLASS
+      }
     >
       <Plus
         aria-hidden="true"
         className="h-4 w-4"
       />
 
-      Add Item
+      Add items
     </Link>
   )
 }
 
 /* =========================================================
- * Item card
+ * Compact Collection item
  * ======================================================= */
 
 function CollectionItemCard({
   item,
   position,
+  itemCount,
+  reorderMode,
   canMoveUp,
   canMoveDown,
   canRemove,
+  disabled,
   pending,
-  pendingType,
   onMoveUp,
   onMoveDown,
+  onMoveToPosition,
   onRemove,
+  onDragStart,
+  onDragMove,
+  onDragEnd,
+  onDragCancel,
 }: {
   item: CollectionItemListItem
   position: number
+  itemCount: number
+  reorderMode: boolean
   canMoveUp: boolean
   canMoveDown: boolean
   canRemove: boolean
+  disabled: boolean
   pending: boolean
-  pendingType:
-    | PendingOperationType
-    | null
   onMoveUp: () => void
   onMoveDown: () => void
+  onMoveToPosition: (
+    position: number
+  ) => void
   onRemove: () => void
+  onDragStart: (
+    event: PointerEvent<HTMLSpanElement>
+  ) => void
+  onDragMove: (
+    event: PointerEvent<HTMLSpanElement>
+  ) => void
+  onDragEnd: (
+    event: PointerEvent<HTMLSpanElement>
+  ) => void
+  onDragCancel: (
+    event: PointerEvent<HTMLSpanElement>
+  ) => void
 }) {
   const internalHref =
     item.item_type === 'venue_submission'
@@ -785,10 +1648,47 @@ function CollectionItemCard({
             item.href
           )
 
+  const removable =
+    canRemove &&
+    item.item_type !==
+      'venue_submission'
+
+  const hasContextualContent =
+    Boolean(
+      item.description ||
+      internalHref ||
+      externalHref ||
+      removable
+    )
+
+  const metadata =
+    Array.from(
+      new Set(
+        [
+          item.item_type !== 'venue'
+            ? getItemTypeLabel(
+                item.item_type
+              )
+            : null,
+
+          item.subtitle,
+
+          item.city,
+        ].filter(
+          (
+            value
+          ): value is string =>
+            typeof value === 'string' &&
+            value.trim().length > 0
+        )
+      )
+    ).join(' · ')
+
   return (
     <article
       className={[
-        'relative w-full min-w-0 overflow-hidden rounded-2xl border border-neutral-800/90 bg-neutral-950/75 transition',
+        'relative w-full min-w-0 py-3 sm:py-4',
+
         pending
           ? 'opacity-75'
           : '',
@@ -796,158 +1696,296 @@ function CollectionItemCard({
         .filter(Boolean)
         .join(' ')}
     >
-      {pending ? (
-        <div className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center bg-black/40 backdrop-blur-[1px]">
-          <span className="inline-flex items-center gap-2 rounded-full border border-neutral-700 bg-neutral-950 px-3 py-2 text-xs font-semibold text-neutral-300 shadow-xl">
-            <Loader2
+      <div className="flex min-w-0 items-center gap-3 sm:gap-4">
+        {reorderMode ? (
+          <span
+            aria-hidden="true"
+            title="Drag to reorder"
+            onPointerDown={
+              onDragStart
+            }
+            onPointerMove={
+              onDragMove
+            }
+            onPointerUp={
+              onDragEnd
+            }
+            onPointerCancel={
+              onDragCancel
+            }
+            onLostPointerCapture={
+              onDragCancel
+            }
+            className="flex h-12 w-10 shrink-0 touch-none select-none items-center justify-center rounded-lg text-neutral-500 transition hover:bg-white/[0.05] hover:text-white active:cursor-grabbing sm:w-11 sm:cursor-grab"
+          >
+            <GripVertical
               aria-hidden="true"
-              className="h-3.5 w-3.5 animate-spin text-cyan-400"
+              className="h-5 w-5"
             />
-
-            {pendingType ===
-            'remove'
-              ? 'Removing item'
-              : 'Saving order'}
           </span>
-        </div>
-      ) : null}
+        ) : null}
 
-      <div className="grid min-w-0 sm:grid-cols-[132px_minmax(0,1fr)]">
         <CollectionItemImage
           item={item}
         />
 
-        <div className="flex min-w-0 flex-col">
-          <div className="flex min-w-0 flex-col gap-4 p-4 sm:flex-row sm:items-start sm:justify-between">
-            <div className="min-w-0">
-              <div className="flex min-w-0 flex-wrap items-center gap-2">
-                <ItemTypeBadge
-                  itemType={
-                    item.item_type
-                  }
-                />
+        <div className="min-w-0 flex-1">
+          <h3 className="break-words text-sm font-semibold leading-5 tracking-tight text-white sm:text-base">
+            {item.title}
+          </h3>
 
-                <span className="inline-flex items-center gap-1 text-[10px] font-medium uppercase tracking-[0.12em] text-neutral-700">
-                  <GripVertical
-                    aria-hidden="true"
-                    className="h-3 w-3"
-                  />
+          {metadata ? (
+            <p className="mt-1 break-words text-xs leading-5 text-neutral-400">
+              {metadata}
+            </p>
+          ) : null}
 
-                  Position {position}
-                </span>
-              </div>
+          {reorderMode ? (
+            <p className="mt-1 text-xs tabular-nums text-neutral-500">
+              Position {position}
+            </p>
+          ) : null}
 
-              <h3 className="mt-3 break-words text-base font-semibold text-white">
-                {item.title}
-              </h3>
+          {pending ? (
+            <p
+              role="status"
+              className="mt-1 flex items-center gap-1.5 text-xs text-neutral-400"
+            >
+              <Loader2
+                aria-hidden="true"
+                className="h-3 w-3 animate-spin"
+              />
 
-              {item.subtitle ? (
-                <p className="mt-1 break-words text-xs font-medium text-neutral-400">
-                  {item.subtitle}
-                </p>
-              ) : null}
-
-              {item.description ? (
-                <p className="mt-2 line-clamp-3 break-words text-sm leading-6 text-neutral-500">
-                  {item.description}
-                </p>
-              ) : null}
-
-              {item.city ? (
-                <p className="mt-3 flex min-w-0 items-center gap-2 text-xs text-neutral-500">
-                  <MapPin
-                    aria-hidden="true"
-                    className="h-3.5 w-3.5 shrink-0 text-cyan-400"
-                  />
-
-                  <span className="truncate">
-                    {item.city}
-                  </span>
-                </p>
-              ) : null}
-            </div>
-
-            <div className="flex shrink-0 flex-wrap gap-2">
-              {(internalHref ||
-                externalHref) ? (
-                internalHref ? (
-                  <Link
-                    href={
-                      internalHref
-                    }
-                    aria-label={`Open ${item.title}`}
-                    className={iconLinkClassName}
-                  >
-                    <ArrowRight
-                      aria-hidden="true"
-                      className="h-4 w-4"
-                    />
-                  </Link>
-                ) : (
-                  <a
-                    href={
-                      externalHref ??
-                      undefined
-                    }
-                    target="_blank"
-                    rel="noopener noreferrer nofollow"
-                    aria-label={`Open ${item.title} in a new tab`}
-                    className={iconLinkClassName}
-                  >
-                    <ExternalLink
-                      aria-hidden="true"
-                      className="h-4 w-4"
-                    />
-                  </a>
-                )
-              ) : null}
-
-              <ItemIconButton
-                label="Move item up"
-                disabled={
-                  !canMoveUp ||
-                  pending
-                }
-                onClick={onMoveUp}
-              >
-                <ArrowUp
-                  aria-hidden="true"
-                  className="h-4 w-4"
-                />
-              </ItemIconButton>
-
-              <ItemIconButton
-                label="Move item down"
-                disabled={
-                  !canMoveDown ||
-                  pending
-                }
-                onClick={onMoveDown}
-              >
-                <ArrowDown
-                  aria-hidden="true"
-                  className="h-4 w-4"
-                />
-              </ItemIconButton>
-
-              {canRemove &&
-              item.item_type !== 'venue_submission' ? (
-                <ItemIconButton
-                  label="Remove item from collection"
-                  disabled={pending}
-                  destructive
-                  onClick={onRemove}
-                >
-                  <Trash2
-                    aria-hidden="true"
-                    className="h-4 w-4"
-                  />
-                </ItemIconButton>
-              ) : null}
-            </div>
-          </div>
+              Updating
+            </p>
+          ) : null}
         </div>
+
+        {reorderMode ? (
+          <div className="flex shrink-0 items-center gap-1">
+            <ItemIconButton
+              label={
+                `Move ${item.title} up`
+              }
+              disabled={
+                disabled ||
+                !canMoveUp
+              }
+              onClick={
+                onMoveUp
+              }
+            >
+              <ArrowUp
+                aria-hidden="true"
+                className="h-4 w-4"
+              />
+            </ItemIconButton>
+
+            <ItemIconButton
+              label={
+                `Move ${item.title} down`
+              }
+              disabled={
+                disabled ||
+                !canMoveDown
+              }
+              onClick={
+                onMoveDown
+              }
+            >
+              <ArrowDown
+                aria-hidden="true"
+                className="h-4 w-4"
+              />
+            </ItemIconButton>
+          </div>
+        ) : null}
       </div>
+
+      {/* ================================================
+          Accessible direct positioning
+          ================================================ */}
+
+      {reorderMode ? (
+        <div className="mt-3 flex flex-wrap items-center justify-end gap-2">
+          <label
+            className="flex items-center gap-2"
+          >
+            <span className="text-xs font-medium text-neutral-400">
+              Move to
+            </span>
+
+            <select
+              aria-label={
+                `Move ${item.title} to position`
+              }
+              value={
+                position
+              }
+              disabled={
+                disabled ||
+                pending
+              }
+              onChange={(
+                event
+              ) => {
+                const nextPosition =
+                  Number(
+                    event.target.value
+                  )
+
+                if (
+                  Number.isInteger(
+                    nextPosition
+                  ) &&
+                  nextPosition >= 1 &&
+                  nextPosition <= itemCount &&
+                  nextPosition !== position
+                ) {
+                  onMoveToPosition(
+                    nextPosition
+                  )
+                }
+              }}
+              className={
+                POSITION_SELECT_CLASS
+              }
+            >
+              {Array.from(
+                {
+                  length:
+                    itemCount,
+                },
+
+                (_, index) => (
+                  <option
+                    key={
+                      index + 1
+                    }
+                    value={
+                      index + 1
+                    }
+                  >
+                    {
+                      index + 1
+                    }
+                  </option>
+                )
+              )}
+            </select>
+          </label>
+        </div>
+      ) : null}
+
+      {/* ================================================
+          Contextual item actions
+          ================================================ */}
+
+      {!reorderMode &&
+      hasContextualContent ? (
+        <details className="group mt-1 min-w-0">
+          <summary
+            aria-label={
+              `Details and actions for ${item.title}`
+            }
+            className="ml-auto flex min-h-10 w-fit cursor-pointer list-none items-center gap-2 rounded-lg px-2 text-xs font-medium text-neutral-400 transition hover:bg-white/[0.04] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60 [&::-webkit-details-marker]:hidden"
+          >
+            <Ellipsis
+              aria-hidden="true"
+              className="h-5 w-5"
+            />
+
+            <span>
+              More
+            </span>
+
+            <ChevronDown
+              aria-hidden="true"
+              className="h-3 w-3 transition-transform group-open:rotate-180"
+            />
+          </summary>
+
+          <div className="mt-2 space-y-4 rounded-xl border border-neutral-800 bg-neutral-950 p-3 sm:p-4">
+            {item.description ? (
+              <p className="whitespace-pre-wrap break-words text-sm leading-6 text-neutral-300">
+                {item.description}
+              </p>
+            ) : null}
+
+            {(internalHref ||
+              externalHref ||
+              removable) ? (
+                <div className="flex flex-wrap items-center gap-2">
+                  {internalHref ? (
+                    <Link
+                      href={
+                        internalHref
+                      }
+                      aria-label={
+                        `Open ${item.title}`
+                      }
+                      className={
+                        SECONDARY_BUTTON_CLASS
+                      }
+                    >
+                      View item
+
+                      <ArrowRight
+                        aria-hidden="true"
+                        className="h-3.5 w-3.5"
+                      />
+                    </Link>
+                  ) : externalHref ? (
+                    <a
+                      href={
+                        externalHref
+                      }
+                      target="_blank"
+                      rel="noopener noreferrer nofollow"
+                      aria-label={
+                        `Open ${item.title} in a new tab`
+                      }
+                      className={
+                        SECONDARY_BUTTON_CLASS
+                      }
+                    >
+                      View item
+
+                      <ExternalLink
+                        aria-hidden="true"
+                        className="h-3.5 w-3.5"
+                      />
+                    </a>
+                  ) : null}
+
+                  {removable ? (
+                    <button
+                      type="button"
+                      disabled={
+                        disabled ||
+                        pending
+                      }
+                      onClick={
+                        onRemove
+                      }
+                      aria-label={
+                        `Remove ${item.title} from Collection`
+                      }
+                      className="inline-flex min-h-10 items-center justify-center gap-2 rounded-full px-3 py-2 text-xs font-medium text-red-400 transition hover:bg-red-500/10 hover:text-red-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-400/60 disabled:cursor-not-allowed disabled:opacity-40"
+                    >
+                      <Trash2
+                        aria-hidden="true"
+                        className="h-3.5 w-3.5"
+                      />
+
+                      Remove
+                    </button>
+                  ) : null}
+                </div>
+              ) : null}
+          </div>
+        </details>
+      ) : null}
     </article>
   )
 }
@@ -961,30 +1999,63 @@ function CollectionItemImage({
 }: {
   item: CollectionItemListItem
 }) {
+  /*
+   * Reset image-failure state whenever an authoritative
+   * refresh supplies a different image.
+   */
   return (
-    <div className="relative min-h-32 overflow-hidden border-b border-neutral-800 bg-neutral-900 sm:min-h-full sm:border-b-0 sm:border-r">
-      {item.image_url ? (
+    <CollectionItemImageSource
+      key={
+        item.image_url ??
+        'no-image'
+      }
+      imageUrl={
+        item.image_url
+      }
+      itemType={
+        item.item_type
+      }
+    />
+  )
+}
+
+function CollectionItemImageSource({
+  imageUrl,
+  itemType,
+}: {
+  imageUrl: string | null
+  itemType: CollectionItemType
+}) {
+  const [
+    failed,
+    setFailed,
+  ] = useState(false)
+
+  return (
+    <div className="relative h-16 w-16 shrink-0 overflow-hidden rounded-xl border border-neutral-800/80 bg-neutral-900 sm:h-20 sm:w-20">
+      {imageUrl &&
+      !failed ? (
         <img
-          src={item.image_url}
+          src={imageUrl}
           alt=""
           loading="lazy"
-          className="h-full min-h-32 w-full object-cover sm:absolute sm:inset-0"
+          decoding="async"
+          referrerPolicy="no-referrer"
+          onError={() =>
+            setFailed(true)
+          }
+          className="h-full w-full object-cover"
         />
       ) : (
-        <div className="flex h-full min-h-32 w-full items-center justify-center bg-[radial-gradient(circle_at_top_left,rgba(99,102,241,0.22),transparent_42%),radial-gradient(circle_at_bottom_right,rgba(6,182,212,0.16),transparent_42%),#09090b]">
+        <div className="flex h-full w-full items-center justify-center bg-neutral-900">
           <ItemTypeIcon
             itemType={
-              item.item_type
+              itemType
             }
-            className="h-7 w-7 text-indigo-300/60"
+            className="h-5 w-5 text-neutral-600 sm:h-6 sm:w-6"
           />
         </div>
       )}
-
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/35 via-transparent to-transparent"
-      />
     </div>
   )
 }
@@ -992,25 +2063,6 @@ function CollectionItemImage({
 /* =========================================================
  * Item types
  * ======================================================= */
-
-function ItemTypeBadge({
-  itemType,
-}: {
-  itemType: CollectionItemType
-}) {
-  return (
-    <span className="inline-flex items-center gap-1.5 rounded-full border border-neutral-800 bg-black/30 px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[0.12em] text-neutral-400">
-      <ItemTypeIcon
-        itemType={itemType}
-        className="h-3 w-3 text-indigo-300"
-      />
-
-      {getItemTypeLabel(
-        itemType
-      )}
-    </span>
-  )
-}
 
 function ItemTypeIcon({
   itemType,
@@ -1101,13 +2153,11 @@ function getItemTypeLabel(
 function ItemIconButton({
   label,
   disabled,
-  destructive = false,
   onClick,
   children,
 }: {
   label: string
   disabled: boolean
-  destructive?: boolean
   onClick: () => void
   children: React.ReactNode
 }) {
@@ -1119,23 +2169,19 @@ function ItemIconButton({
       disabled={disabled}
       onClick={onClick}
       className={[
-        'inline-flex h-9 w-9 items-center justify-center rounded-full border bg-black/30 transition',
-        destructive
-          ? 'border-red-900/60 text-red-400 hover:border-red-500/60 hover:bg-red-500/10 hover:text-red-200'
-          : 'border-neutral-800 text-neutral-400 hover:border-neutral-600 hover:text-white',
-        'disabled:cursor-not-allowed disabled:opacity-30',
+        'inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-neutral-400 transition',
+
+        'hover:bg-neutral-900 hover:text-white',
+
+        'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60',
+
+        'disabled:cursor-not-allowed disabled:opacity-25',
       ].join(' ')}
     >
       {children}
     </button>
   )
 }
-
-const iconLinkClassName = [
-  'inline-flex h-9 w-9 items-center justify-center rounded-full border border-neutral-800 bg-black/30 text-neutral-400 transition',
-  'hover:border-indigo-500/40 hover:text-indigo-200',
-  'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400/50',
-].join(' ')
 
 /* =========================================================
  * Feedback and empty states
@@ -1161,37 +2207,32 @@ function CollectionItemFeedback({
           ? 'alert'
           : 'status'
       }
-      className={[
-        'rounded-2xl border px-4 py-3',
+      aria-live={
         isError
-          ? 'border-red-500/30 bg-red-500/10'
-          : 'border-emerald-500/30 bg-emerald-500/10',
+          ? 'assertive'
+          : 'polite'
+      }
+      className={[
+        'flex items-start gap-2 rounded-xl border px-3.5 py-3 text-xs leading-5',
+
+        isError
+          ? 'border-red-500/25 bg-red-500/[0.06] text-red-300'
+
+          : 'border-emerald-500/20 bg-emerald-500/[0.05] text-emerald-200',
+
         className,
       ]
         .filter(Boolean)
         .join(' ')}
     >
-      <p
-        className={[
-          'text-sm font-semibold',
-          isError
-            ? 'text-red-200'
-            : 'text-emerald-200',
-        ].join(' ')}
-      >
-        {isError
-          ? 'Collection item change failed'
-          : 'Collection items updated'}
-      </p>
+      {!isError ? (
+        <Check
+          aria-hidden="true"
+          className="mt-0.5 h-3.5 w-3.5 shrink-0"
+        />
+      ) : null}
 
-      <p
-        className={[
-          'mt-1 break-words text-xs leading-5',
-          isError
-            ? 'text-red-300/80'
-            : 'text-emerald-300/80',
-        ].join(' ')}
-      >
+      <p className="min-w-0 break-words">
         {feedback.message}
       </p>
     </div>
@@ -1208,42 +2249,37 @@ function CollectionItemsEmptyState({
   return (
     <div
       className={[
-        'rounded-[1.75rem] border border-dashed border-neutral-800 bg-neutral-950/50 px-5 py-12 text-center',
+        'rounded-2xl border border-dashed border-neutral-800 bg-neutral-950/50 px-5 py-8 text-center',
+
         className,
       ]
         .filter(Boolean)
         .join(' ')}
     >
-      <span className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl border border-neutral-800 bg-neutral-900 text-indigo-300">
+      <span className="mx-auto flex h-11 w-11 items-center justify-center rounded-full bg-neutral-900 text-neutral-400">
         <FolderOpen
           aria-hidden="true"
           className="h-5 w-5"
         />
       </span>
 
-      <h3 className="mt-4 text-lg font-semibold text-white">
-        This collection is empty
+      <h3 className="mt-4 text-sm font-semibold text-white">
+        Nothing here yet
       </h3>
 
-      <p className="mx-auto mt-2 max-w-lg text-sm leading-6 text-neutral-500">
-        Add focused places, properties,
-        flows, snapshots, or custom
-        recommendations that support the
-        collection’s theme.
+      <p className="mx-auto mt-2 max-w-sm text-xs leading-6 text-neutral-400">
+        Add the places and experiences
+        that make this Collection yours.
       </p>
 
       {addItemHref ? (
-        <Link
-          href={addItemHref}
-          className="mt-5 inline-flex items-center justify-center gap-2 rounded-full bg-indigo-400 px-5 py-2.5 text-sm font-semibold text-black transition hover:bg-indigo-300"
-        >
-          <Plus
-            aria-hidden="true"
-            className="h-4 w-4"
+        <div className="mt-4">
+          <AddCollectionItemLink
+            href={
+              addItemHref
+            }
           />
-
-          Add First Item
-        </Link>
+        </div>
       ) : null}
     </div>
   )
@@ -1389,6 +2425,7 @@ function normalizeCollectionItem({
 
   return {
     id,
+
     collection_id:
       normalizedCollectionId,
 
@@ -1609,6 +2646,17 @@ function normalizePublicImageUrl(
 
   if (!normalized) {
     return null
+  }
+
+  // Support Roam's existing venue cover assets.
+  if (
+    /^\/?img\/venues\/[a-z0-9_-]+\.(?:jpg|jpeg|png|webp|avif|gif)$/i.test(
+      normalized
+    )
+  ) {
+    return normalized.startsWith('/')
+      ? normalized
+      : `/${normalized}`
   }
 
   try {

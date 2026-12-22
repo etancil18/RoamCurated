@@ -1,4 +1,3 @@
-
 import type { Metadata } from 'next'
 import { redirect } from 'next/navigation'
 
@@ -50,6 +49,12 @@ export default async function AcceptTermsPage({
   } = await supabase.auth.getUser()
 
   if (authError || !user) {
+    // Preserve the private invitation journey when
+    // authentication must be reestablished.
+    if (destination === '/invitations/continue') {
+      redirect('/invitations/continue')
+    }
+
     const loginParams =
       new URLSearchParams({
         next: `/auth/accept-terms?${new URLSearchParams({

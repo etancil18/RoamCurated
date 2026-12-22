@@ -1,10 +1,9 @@
-
 'use client'
 
 import Link from 'next/link'
 import { useState, useEffect, useRef } from 'react'
 import { useUser } from '@/hooks/useUser'
-import { useRouter } from 'next/navigation'
+import { useRouter, usePathname } from 'next/navigation'
 import { createBrowserClient } from '@supabase/ssr'
 import type { Database } from '@/types/supabase'
 import { logEvent } from '@/lib/logEvent'
@@ -20,6 +19,13 @@ const allowedAdminEmails = [
 export default function Navbar() {
   const { user } = useUser()
   const router = useRouter()
+  const pathname = usePathname()
+
+  const isInvitationRoute =
+    pathname === '/invitations' ||
+    pathname?.startsWith('/invitations/') === true ||
+    pathname?.startsWith('/invite/campaign/') === true
+
   const supabase = createBrowserClient<Database>(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
     process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
@@ -55,6 +61,12 @@ export default function Navbar() {
     }
   }, [])
 
+  useEffect(() => {
+    if (isInvitationRoute) {
+      setMenuOpen(false)
+    }
+  }, [isInvitationRoute])
+
   async function handleLogout() {
     logEvent('logout_clicked', {
       metadata: {
@@ -75,6 +87,12 @@ export default function Navbar() {
     })
 
     setMenuOpen(false)
+  }
+
+  // Private invitations and public invitation campaigns
+  // provide their own editorial shells.
+  if (isInvitationRoute) {
+    return null
   }
 
   return (

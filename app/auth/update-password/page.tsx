@@ -5,6 +5,54 @@ import { useRouter } from 'next/navigation'
 import { createBrowserClient } from '@supabase/ssr'
 import type { Database } from '@/types/supabase'
 
+import {
+  INVITATION_CAMPAIGN_ROUTES,
+  INVITATION_CAMPAIGN_LIMITS,
+  INVITATION_CAMPAIGN_PATTERNS,
+} from '@/lib/invitation-campaigns/constants'
+
+function resolveInvitationContinuationPath(
+  value: string
+): string | null {
+  if (
+    value === '/invitations/continue'
+  ) {
+    return value
+  }
+
+  const segments =
+    value.split('/')
+
+  if (
+    segments.length !== 5
+  ) {
+    return null
+  }
+
+  const slug =
+    segments[3]
+
+  if (
+    !slug ||
+    slug.length >
+      INVITATION_CAMPAIGN_LIMITS.slug ||
+    !INVITATION_CAMPAIGN_PATTERNS.slug.test(
+      slug
+    )
+  ) {
+    return null
+  }
+
+  const canonicalPath =
+    INVITATION_CAMPAIGN_ROUTES.continue(
+      slug
+    )
+
+  return value === canonicalPath
+    ? canonicalPath
+    : null
+}
+
 export default function UpdatePasswordPage() {
   const [password, setPassword] = useState('')
   const [confirmPassword, setConfirmPassword] = useState('')
@@ -13,6 +61,18 @@ export default function UpdatePasswordPage() {
   const [loading, setLoading] = useState(false)
   const [success, setSuccess] = useState(false)
   const [error, setError] = useState('')
+
+  const [
+    invitationContinuationPath,
+    setInvitationContinuationPath,
+  ] = useState<string | null>(null)
+
+  const isInvitationContinuation =
+    invitationContinuationPath !== null
+
+  const isPrivateInvitationContinuation =
+    invitationContinuationPath === '/invitations/continue'
+
   const router = useRouter()
 
   const supabase = createBrowserClient<Database>(
@@ -22,6 +82,24 @@ export default function UpdatePasswordPage() {
 
   useEffect(() => {
     let cancelled = false
+
+    // Accept only a single, exact canonical private or
+    // public invitation continuation destination.
+
+    const continuationValues = new URLSearchParams(
+      window.location.search
+    ).getAll('next')
+
+    const invitationContinuation =
+      continuationValues.length === 1
+        ? resolveInvitationContinuationPath(
+            continuationValues[0]
+          )
+        : null
+
+    setInvitationContinuationPath(
+      invitationContinuation
+    )
 
     async function validateRecoverySession() {
       try {
@@ -35,7 +113,11 @@ export default function UpdatePasswordPage() {
         if (userError || !user) {
           setHasValidSession(false)
           setError(
-            'This password reset link is invalid or has expired. Request a new reset link from the login page.'
+            invitationContinuation === '/invitations/continue'
+              ? 'This password reset link is invalid or has expired. Return to your private invitation to request a new reset link.'
+              : invitationContinuation !== null
+                ? 'This password reset link is invalid or has expired. Return to your public invitation to request a new reset link.'
+                : 'This password reset link is invalid or has expired. Request a new reset link from the login page.'
           )
           return
         }
@@ -51,7 +133,11 @@ export default function UpdatePasswordPage() {
 
         setHasValidSession(false)
         setError(
-          'This password reset link could not be verified. Request a new reset link from the login page.'
+          invitationContinuation === '/invitations/continue'
+            ? 'This password reset link could not be verified. Return to your private invitation to request a new reset link.'
+            : invitationContinuation !== null
+              ? 'This password reset link could not be verified. Return to your public invitation to request a new reset link.'
+              : 'This password reset link could not be verified. Request a new reset link from the login page.'
         )
       } finally {
         if (!cancelled) {
@@ -74,7 +160,11 @@ export default function UpdatePasswordPage() {
 
     if (!hasValidSession) {
       setError(
-        'This password reset link is invalid or has expired. Request a new reset link from the login page.'
+        isPrivateInvitationContinuation
+          ? 'This password reset link is invalid or has expired. Return to your private invitation to request a new reset link.'
+          : isInvitationContinuation
+            ? 'This password reset link is invalid or has expired. Return to your public invitation to request a new reset link.'
+            : 'This password reset link is invalid or has expired. Request a new reset link from the login page.'
       )
       return
     }
@@ -107,6 +197,13 @@ export default function UpdatePasswordPage() {
     await supabase.auth.signOut()
 
     setTimeout(() => {
+      if (invitationContinuationPath) {
+        window.location.replace(
+          invitationContinuationPath
+        )
+        return
+      }
+
       router.replace('/login?passwordUpdated=true')
     }, 2000)
   }
@@ -135,7 +232,11 @@ export default function UpdatePasswordPage() {
             role="status"
             className="text-center text-green-600 dark:text-green-400"
           >
-            ✅ Password updated! Redirecting you to login...
+            {isPrivateInvitationContinuation
+              ? '✅ Password updated! Returning you to your private invitation...'
+              : isInvitationContinuation
+                ? '✅ Password updated! Returning you to your public invitation...'
+                : '✅ Password updated! Redirecting you to login...'}
           </p>
         ) : hasValidSession ? (
           <form onSubmit={handleUpdate} className="space-y-4">
@@ -200,10 +301,21 @@ export default function UpdatePasswordPage() {
         ) : (
           <button
             type="button"
-            onClick={() => router.replace('/login')}
+            onClick={() => {
+              if (invitationContinuationPath) {
+                window.location.replace(
+                  invitationContinuationPath
+                )
+                return
+              }
+
+              router.replace('/login')
+            }}
             className="w-full rounded-lg bg-blue-600 px-4 py-2 text-white transition-colors hover:bg-blue-700"
           >
-            Return to Login
+            {isInvitationContinuation
+              ? 'Return to Your Invitation'
+              : 'Return to Login'}
           </button>
         )}
 

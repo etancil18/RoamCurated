@@ -1,4 +1,3 @@
-
 'use client'
 
 import {
@@ -9,6 +8,12 @@ import {
 } from 'react'
 
 import LegalPolicyModal from '@/components/auth/LegalPolicyModal'
+
+import {
+  INVITATION_CAMPAIGN_ROUTES,
+  INVITATION_CAMPAIGN_LIMITS,
+  INVITATION_CAMPAIGN_PATTERNS,
+} from '@/lib/invitation-campaigns/constants'
 
 type Props = {
   termsVersion: string
@@ -304,6 +309,16 @@ export default function LegalAcceptanceForm({
 
       if (!response.ok) {
         if (response.status === 401) {
+          // Reestablish authentication within the private
+          // or public invitation journey without losing continuation.
+          if (
+            destination === '/invitations/continue' ||
+            isPublicCampaignContinuationPath(destination)
+          ) {
+            window.location.replace(destination)
+            return
+          }
+
           setError(
             'Your session has expired. Please sign in again to complete your agreement.'
           )
@@ -573,4 +588,42 @@ function getResponseError(
     error.trim().length > 0
     ? error
     : null
+}
+
+/* =========================================================
+ * Public invitation campaign continuation
+ * ======================================================= */
+
+function isPublicCampaignContinuationPath(
+  value: string
+): boolean {
+  const segments =
+    value.split('/')
+
+  if (
+    segments.length !== 5 ||
+    segments[0] !== '' ||
+    segments[1] !== 'invite' ||
+    segments[2] !== 'campaign' ||
+    segments[4] !== 'continue'
+  ) {
+    return false
+  }
+
+  const slug =
+    segments[3]
+
+  if (
+    !slug ||
+    slug.length >
+      INVITATION_CAMPAIGN_LIMITS.slug ||
+    !INVITATION_CAMPAIGN_PATTERNS.slug.test(slug)
+  ) {
+    return false
+  }
+
+  return (
+    value ===
+    INVITATION_CAMPAIGN_ROUTES.continue(slug)
+  )
 }
