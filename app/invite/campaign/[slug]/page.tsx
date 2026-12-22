@@ -4,6 +4,7 @@ import 'server-only'
 
 import type { Metadata } from 'next'
 import type { ReactNode } from 'react'
+import Link from 'next/link'
 
 import FeaturedCollectionShowcase from '@/components/invitations/campaigns/FeaturedCollectionShowcase'
 import InvitationCampaignAnalytics from '@/components/invitations/campaigns/InvitationCampaignAnalytics'
@@ -226,14 +227,15 @@ function ContinueInvitationAction({
 
 function ExploreRoamAction() {
   return (
-    <a
+    <Link
       href="/"
+      prefetch={false}
       data-invitation-analytics-event="invitation_campaign_explore_clicked"
       referrerPolicy="no-referrer"
       className={SECONDARY_ACTION_CLASS}
     >
       Explore Roam
-    </a>
+    </Link>
   )
 }
 

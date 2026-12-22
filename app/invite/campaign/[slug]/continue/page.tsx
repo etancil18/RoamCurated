@@ -4,6 +4,7 @@ import 'server-only'
 
 import type { Metadata } from 'next'
 import type { ReactNode } from 'react'
+import Link from 'next/link'
 
 import RoamAuthForm from '@/components/auth/RoamAuthForm'
 import InvitationCampaignAnalytics from '@/components/invitations/campaigns/InvitationCampaignAnalytics'
@@ -270,14 +271,15 @@ function ContinuationShell({
             experience a city.
           </p>
 
-          <a
+          <Link
             href="/"
+            prefetch={false}
             data-invitation-analytics-event="invitation_campaign_explore_clicked"
             referrerPolicy="no-referrer"
             className={TEXT_ACTION_CLASS}
           >
             Explore Roam
-          </a>
+          </Link>
         </footer>
       </div>
     </section>
@@ -342,14 +344,15 @@ function BackToInvitationAction({
 
 function ExploreRoamAction() {
   return (
-    <a
+    <Link
       href="/"
+      prefetch={false}
       data-invitation-analytics-event="invitation_campaign_explore_clicked"
       referrerPolicy="no-referrer"
       className={SECONDARY_ACTION_CLASS}
     >
       Explore Roam
-    </a>
+    </Link>
   )
 }
 

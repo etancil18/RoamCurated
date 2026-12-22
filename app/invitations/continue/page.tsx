@@ -10,6 +10,8 @@ import type {
   ReactNode,
 } from 'react'
 
+import Link from 'next/link'
+
 import RoamAuthForm from '@/components/auth/RoamAuthForm'
 
 import {
@@ -48,7 +50,6 @@ import {
   claimInvitationAction,
   switchInvitationAccountAction,
 } from './actions'
-
 import ClaimSubmitButton from './ClaimSubmitButton'
 
 export const runtime = 'nodejs'
@@ -313,13 +314,14 @@ function BackToCorrespondenceAction() {
 
 function ExploreRoamAction() {
   return (
-    <a
+    <Link
       href="/"
+      prefetch={false}
       referrerPolicy="no-referrer"
       className={SECONDARY_ACTION_CLASS}
     >
       Explore Roam
-    </a>
+    </Link>
   )
 }
 
