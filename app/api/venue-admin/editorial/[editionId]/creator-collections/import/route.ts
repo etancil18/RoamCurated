@@ -1,10 +1,13 @@
-
 import 'server-only'
 
 import { NextResponse } from 'next/server'
 
 import { requireVenueAdmin } from '@/lib/admin/requireVenueAdmin'
 import { supabaseAdmin } from '@/lib/supabase/admin'
+
+import {
+  rejectNonLegacyEditorialEdition,
+} from '@/lib/editorial/legacyEditionGuard.server'
 
 type Context = {
   params: Promise<{ editionId: string }>
@@ -42,6 +45,25 @@ export async function POST(
         { error: 'Invalid edition ID.' },
         400,
       )
+    }
+
+    // ========================================================
+    // LEGACY EDITIONS — COMPOSABLE EDITION ISOLATION
+    //
+    // Preserve the existing creator collection import
+    // workflow exclusively for legacy Editions.
+    //
+    // Composable Editions must manage collection references
+    // through the Editorial Composer.
+    // ========================================================
+
+    const legacyGuardResponse =
+      await rejectNonLegacyEditorialEdition(
+        editionId,
+      )
+
+    if (legacyGuardResponse) {
+      return legacyGuardResponse
     }
 
     let body: ImportBody

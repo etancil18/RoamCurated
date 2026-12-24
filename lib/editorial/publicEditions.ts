@@ -1,8 +1,16 @@
-
 import 'server-only'
 
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { supabaseAdmin } from '@/lib/supabase/admin'
+
+// =====================================================
+// COMPOSABLE EDITIONS — PUBLIC COMPOSITION RETRIEVAL
+// =====================================================
+
+import {
+  getPublicComposition,
+  type PublicComposition,
+} from '@/lib/editorial/publicComposition.server'
 
 import {
   buildPublicEditionCoverImageUrl,
@@ -26,6 +34,7 @@ const UUID_PATTERN =
 const EDITION_SELECT = `
   id,
   edition_type,
+  composition_mode,
   title,
   subtitle,
   description,
@@ -141,6 +150,16 @@ export type PublicEditionCreator = {
 export type PublicEdition = {
   id: string
   edition_type: string
+
+  // ===================================================
+  // COMPOSABLE EDITIONS — READER DISCRIMINATOR
+  //
+  // Optional for compatibility with existing consumers
+  // of the PublicEdition contract.
+  // ===================================================
+
+  composition_mode?: 'legacy' | 'composable'
+
   title: string
   subtitle: string | null
   description: string | null
@@ -180,6 +199,15 @@ export type PublicEditionDetail = PublicEdition & {
   // Optional additional slides following venue items.
   // Existing editions without context slides return [].
   context_slides: PublicEditionContextSlide[]
+
+  // ===================================================
+  // COMPOSABLE EDITIONS — PUBLISHED READER CONTENT
+  //
+  // Only composable Editions supply this property.
+  // Legacy Editions retain their original read model.
+  // ===================================================
+
+  composition?: PublicComposition
 }
 
 type EditionRow = Omit<
@@ -836,7 +864,70 @@ export async function getPublicEditions(
   const editions = (data ?? []) as EditionRow[]
   const creators = await loadCreators(editions)
 
-  return withCreators(editions, creators)
+  // =====================================================
+  // COMPOSABLE EDITIONS — PUBLIC LIBRARY INTEGRATION
+  //
+  // Legacy Editions retain their existing public metadata
+  // and cover-resolution behavior.
+  //
+  // Composable Editions retrieve metadata and photography
+  // exclusively from their eligible published revision.
+  //
+  // Summary mode avoids loading full editorial content
+  // when rendering the Editions library.
+  //
+  // Composable Editions without an eligible published
+  // revision are excluded from the public library.
+  // =====================================================
+
+  const publicEditions = withCreators(
+    editions,
+    creators,
+  )
+
+  const resolvedEditions = await Promise.all(
+    publicEditions.map(
+      async (
+        edition,
+      ): Promise<PublicEdition | null> => {
+        if (
+          edition.composition_mode !== 'composable'
+        ) {
+          return edition
+        }
+
+        const composition = await getPublicComposition(
+          edition.id,
+          true,
+        )
+
+        if (!composition) {
+          return null
+        }
+
+        return {
+          ...edition,
+          title: composition.title,
+          subtitle: composition.subtitle,
+          description: composition.description,
+          city: composition.city,
+          theme_key: composition.themeKey,
+
+          // Composable presentation is revision-based.
+          // Do not expose legacy design settings.
+          design_settings: null,
+
+          cover_image_url:
+            composition.coverImageUrl,
+        }
+      },
+    ),
+  )
+
+  return resolvedEditions.filter(
+    (edition): edition is PublicEdition =>
+      edition !== null,
+  )
 }
 
 /**
@@ -870,6 +961,140 @@ export async function getPublicEdition(
   }
 
   const edition = data as EditionRow
+
+  // =====================================================
+  // COMPOSABLE EDITIONS — PUBLISHED REVISION READ MODEL
+  //
+  // New editorial compositions use revision-based pages,
+  // content blocks, media and structured references.
+  //
+  // This branch is completely independent of legacy
+  // venue-item and context-slide retrieval.
+  //
+  // Never fall back to legacy content when a composable
+  // Edition has no eligible published revision.
+  // =====================================================
+
+  if (edition.composition_mode === 'composable') {
+    const composition = await getPublicComposition(
+      edition.id,
+    )
+
+    if (
+      !composition ||
+      composition.pages.length === 0
+    ) {
+      return null
+    }
+
+    // ===================================================
+    // COMPOSABLE EDITIONS — VENUE ATTRIBUTION COMPATIBILITY
+    //
+    // Preserve the existing PublicEditionItem contract
+    // for Inspired Outings, analytics and other consumers
+    // which depend on an Edition's featured venues.
+    //
+    // These items are derived exclusively from eligible
+    // venue references in the published composition.
+    //
+    // No legacy venue-item rows are created or modified.
+    //
+    // Repeated references to the same venue are represented
+    // only once in this compatibility collection.
+    //
+    // The reader itself continues to render every reference
+    // in its original editorial page/block position.
+    // ===================================================
+
+    const seenVenueIds = new Set<string>()
+
+    const publicItems: PublicEditionItem[] = []
+
+    for (const reference of composition.references) {
+      if (
+        reference.type !== 'venue' ||
+        typeof reference.targetId !== 'string' ||
+        !UUID_PATTERN.test(reference.targetId) ||
+        typeof reference.href !== 'string' ||
+        !reference.href ||
+        seenVenueIds.has(reference.targetId)
+      ) {
+        continue
+      }
+
+      seenVenueIds.add(reference.targetId)
+
+      const coverUrl = normalizeEditorialImageUrl(
+        reference.venueCover,
+      )
+
+      publicItems.push({
+        id: reference.id,
+
+        venue_id: reference.targetId,
+
+        position: publicItems.length,
+
+        display_title: null,
+
+        editorial_blurb: null,
+
+        badge: null,
+
+        image_override_url: null,
+
+        venue_name:
+          reference.title ?? 'Unavailable venue',
+
+        venue_city:
+          reference.city ?? null,
+
+        venue_cover_url: coverUrl,
+
+        venue_description:
+          reference.venueDescription ?? null,
+
+        image_url: coverUrl,
+
+        // The published composition service already
+        // supplies the signed Edition referral.
+        venue_href: reference.href,
+      })
+    }
+
+    const creators = await loadCreators([edition])
+
+    return {
+      ...withCreators([edition], creators)[0],
+
+      // Published revision metadata is authoritative.
+      title: composition.title,
+      subtitle: composition.subtitle,
+      description: composition.description,
+      city: composition.city,
+      theme_key: composition.themeKey,
+
+      design_settings: null,
+
+      cover_image_url:
+        composition.coverImageUrl,
+
+      items: publicItems,
+
+      // Composable pages replace the legacy context-slide
+      // structure for this editorial mode only.
+      context_slides: [],
+
+      composition,
+    }
+  }
+
+  // =====================================================
+  // LEGACY EDITIONS — EXISTING PUBLIC READ MODEL
+  //
+  // All original venue-item and context-slide behavior
+  // below remains unchanged.
+  // =====================================================
 
   const { data: itemData, error: itemError } =
     await supabaseAdmin

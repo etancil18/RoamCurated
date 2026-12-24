@@ -1,10 +1,13 @@
-
 import 'server-only'
 
 import { NextResponse } from 'next/server'
 
 import { requireVenueAdmin } from '@/lib/admin/requireVenueAdmin'
 import { supabaseAdmin } from '@/lib/supabase/admin'
+
+import {
+  rejectNonLegacyEditorialEdition,
+} from '@/lib/editorial/legacyEditionGuard.server'
 
 type RouteContext = {
   params: Promise<{
@@ -115,6 +118,29 @@ export async function PATCH(
         { error: 'Invalid edition ID.' },
         400,
       )
+    }
+
+    // ========================================================
+    // LEGACY EDITIONS — COMPOSABLE EDITION ISOLATION
+    //
+    // Preserve the existing palette workflow exclusively
+    // for legacy Editions.
+    //
+    // Composable Editions must not modify their design
+    // settings through legacy Edition-level mutations.
+    //
+    // Existing palette presets, design settings preservation,
+    // draft authorization, and concurrency safeguards
+    // remain unchanged.
+    // ========================================================
+
+    const legacyGuardResponse =
+      await rejectNonLegacyEditorialEdition(
+        editionId,
+      )
+
+    if (legacyGuardResponse) {
+      return legacyGuardResponse
     }
 
     // ========================================================

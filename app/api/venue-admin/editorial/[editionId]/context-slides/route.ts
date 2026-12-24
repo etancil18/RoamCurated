@@ -1,4 +1,3 @@
-
 import 'server-only'
 
 import { NextResponse } from 'next/server'
@@ -6,6 +5,10 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 
 import { requireVenueAdmin } from '@/lib/admin/requireVenueAdmin'
 import { supabaseAdmin } from '@/lib/supabase/admin'
+
+import {
+  rejectNonLegacyEditorialEdition,
+} from '@/lib/editorial/legacyEditionGuard.server'
 
 // ============================================================
 // ROAM EDITIONS — CONTEXT SLIDES API
@@ -345,6 +348,28 @@ async function authorizeEdition(
         { error: 'Invalid edition ID.' },
         400,
       ),
+    }
+  }
+
+  // ==========================================================
+  // LEGACY EDITIONS — COMPOSABLE EDITION ISOLATION
+  //
+  // Centralized protection for GET, POST, PATCH, and DELETE.
+  // Composable Editions must use the Editorial Composer.
+  //
+  // Existing legacy context-slide authorization and
+  // functionality remain unchanged.
+  // ==========================================================
+
+  const legacyGuardResponse =
+    await rejectNonLegacyEditorialEdition(
+      editionId,
+    )
+
+  if (legacyGuardResponse) {
+    return {
+      ok: false,
+      response: legacyGuardResponse,
     }
   }
 

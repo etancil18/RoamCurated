@@ -1,4 +1,3 @@
-
 import 'server-only'
 
 import { NextResponse } from 'next/server'
@@ -9,6 +8,10 @@ import {
   normalizeCityKey,
   isSupportedCityKey,
 } from '@/lib/cities/normalizeCity'
+
+import {
+  rejectNonLegacyEditorialEdition,
+} from '@/lib/editorial/legacyEditionGuard.server'
 
 type Context = {
   params: Promise<{ editionId: string }>
@@ -113,6 +116,25 @@ export async function GET(
 
     if (!validId(editionId)) {
       return json({ error: 'Invalid edition ID.' }, 400)
+    }
+
+    // ========================================================
+    // LEGACY EDITIONS — COMPOSABLE EDITION ISOLATION
+    //
+    // Preserve the existing collection discovery and import
+    // preview workflow exclusively for legacy Editions.
+    //
+    // Composable Editions manage collection references
+    // through the Editorial Composer.
+    // ========================================================
+
+    const legacyGuardResponse =
+      await rejectNonLegacyEditorialEdition(
+        editionId,
+      )
+
+    if (legacyGuardResponse) {
+      return legacyGuardResponse
     }
 
     const { data: edition, error: editionError } =

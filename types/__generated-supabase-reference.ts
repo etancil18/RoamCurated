@@ -8303,6 +8303,54 @@ export type Database = {
         }
         Relationships: []
       }
+      roam_editorial_edition_blocks: {
+        Row: {
+          block_key: string
+          block_type: string
+          content: NonNullable<Json>
+          created_at: string
+          id: string
+          page_id: string
+          position: number
+          presentation_settings: NonNullable<Json>
+          revision_id: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          block_key?: string
+          block_type: string
+          content?: NonNullable<Json>
+          created_at?: string
+          id?: string
+          page_id: string
+          position: number
+          presentation_settings?: NonNullable<Json>
+          revision_id: string
+          updated_at?: string
+        }
+        Update: {
+          block_key?: string
+          block_type?: string
+          content?: NonNullable<Json>
+          created_at?: string
+          id?: string
+          page_id?: string
+          position?: number
+          presentation_settings?: NonNullable<Json>
+          revision_id?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "roam_editorial_blocks_page_fk"
+            columns: ["revision_id", "page_id"]
+            isOneToOne: false
+            referencedRelation: "roam_editorial_edition_pages"
+            referencedColumns: ["revision_id", "id"]
+          },
+        ]
+      }
       roam_editorial_edition_community_config: {
         Row: {
           created_at: string
@@ -8823,6 +8871,360 @@ export type Database = {
           },
         ]
       }
+      roam_editorial_edition_media_assets: {
+        Row: {
+          created_at: string
+          duration_seconds: number | null
+          edition_id: string
+          file_size_bytes: number | null
+          height: number | null
+          id: string
+          media_type: string
+          original_mime_type: string | null
+          original_storage_path: string
+          poster_storage_path: string | null
+          processed_at: string | null
+          processed_file_size_bytes: number | null
+          processed_mime_type: string | null
+          processed_storage_path: string | null
+          processing_attempt_count: number
+          processing_error_code: string | null
+          processing_status: string
+          updated_at: string
+          uploaded_by: string | null
+          width: number | null
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          duration_seconds?: number | null
+          edition_id: string
+          file_size_bytes?: number | null
+          height?: number | null
+          id?: string
+          media_type: string
+          original_mime_type?: string | null
+          original_storage_path: string
+          poster_storage_path?: string | null
+          processed_at?: string | null
+          processed_file_size_bytes?: number | null
+          processed_mime_type?: string | null
+          processed_storage_path?: string | null
+          processing_attempt_count?: number
+          processing_error_code?: string | null
+          processing_status?: string
+          updated_at?: string
+          uploaded_by?: string | null
+          width?: number | null
+        }
+        Update: {
+          created_at?: string
+          duration_seconds?: number | null
+          edition_id?: string
+          file_size_bytes?: number | null
+          height?: number | null
+          id?: string
+          media_type?: string
+          original_mime_type?: string | null
+          original_storage_path?: string
+          poster_storage_path?: string | null
+          processed_at?: string | null
+          processed_file_size_bytes?: number | null
+          processed_mime_type?: string | null
+          processed_storage_path?: string | null
+          processing_attempt_count?: number
+          processing_error_code?: string | null
+          processing_status?: string
+          updated_at?: string
+          uploaded_by?: string | null
+          width?: number | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "roam_editorial_media_edition_fk"
+            columns: ["edition_id"]
+            isOneToOne: false
+            referencedRelation: "roam_editorial_editions"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      roam_editorial_edition_pages: {
+        Row: {
+          created_at: string
+          id: string
+          layout_key: string
+          page_key: string
+          page_type: string
+          position: number
+          presentation_settings: NonNullable<Json>
+          revision_id: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          id?: string
+          layout_key?: string
+          page_key?: string
+          page_type: string
+          position: number
+          presentation_settings?: NonNullable<Json>
+          revision_id: string
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          layout_key?: string
+          page_key?: string
+          page_type?: string
+          position?: number
+          presentation_settings?: NonNullable<Json>
+          revision_id?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "roam_editorial_pages_revision_fk"
+            columns: ["revision_id"]
+            isOneToOne: false
+            referencedRelation: "roam_editorial_edition_revisions"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      roam_editorial_edition_references: {
+        Row: {
+          block_id: string | null
+          collection_id: string | null
+          created_at: string
+          id: string
+          page_id: string
+          reference_key: string
+          reference_type: string
+          revision_id: string
+          updated_at: string
+          venue_id: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          block_id?: string | null
+          collection_id?: string | null
+          created_at?: string
+          id?: string
+          page_id: string
+          reference_key?: string
+          reference_type: string
+          revision_id: string
+          updated_at?: string
+          venue_id?: string | null
+        }
+        Update: {
+          block_id?: string | null
+          collection_id?: string | null
+          created_at?: string
+          id?: string
+          page_id?: string
+          reference_key?: string
+          reference_type?: string
+          revision_id?: string
+          updated_at?: string
+          venue_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "roam_editorial_references_block_fk"
+            columns: ["revision_id", "page_id", "block_id"]
+            isOneToOne: false
+            referencedRelation: "roam_editorial_edition_blocks"
+            referencedColumns: ["revision_id", "page_id", "id"]
+          },
+          {
+            foreignKeyName: "roam_editorial_references_collection_fk"
+            columns: ["collection_id"]
+            isOneToOne: false
+            referencedRelation: "creator_collections"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "roam_editorial_references_page_fk"
+            columns: ["revision_id", "page_id"]
+            isOneToOne: false
+            referencedRelation: "roam_editorial_edition_pages"
+            referencedColumns: ["revision_id", "id"]
+          },
+          {
+            foreignKeyName: "roam_editorial_references_venue_fk"
+            columns: ["venue_id"]
+            isOneToOne: false
+            referencedRelation: "venue_rsvps_view"
+            referencedColumns: ["venue_id"]
+          },
+          {
+            foreignKeyName: "roam_editorial_references_venue_fk"
+            columns: ["venue_id"]
+            isOneToOne: false
+            referencedRelation: "venues"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      roam_editorial_edition_revision_media: {
+        Row: {
+          asset_id: string
+          block_id: string | null
+          created_at: string
+          edition_id: string
+          id: string
+          page_id: string | null
+          revision_id: string
+          usage_role: string
+        }
+        ComputedFields: never
+        Insert: {
+          asset_id: string
+          block_id?: string | null
+          created_at?: string
+          edition_id: string
+          id?: string
+          page_id?: string | null
+          revision_id: string
+          usage_role: string
+        }
+        Update: {
+          asset_id?: string
+          block_id?: string | null
+          created_at?: string
+          edition_id?: string
+          id?: string
+          page_id?: string | null
+          revision_id?: string
+          usage_role?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "roam_editorial_revision_media_asset_fk"
+            columns: ["edition_id", "asset_id"]
+            isOneToOne: false
+            referencedRelation: "roam_editorial_edition_media_assets"
+            referencedColumns: ["edition_id", "id"]
+          },
+          {
+            foreignKeyName: "roam_editorial_revision_media_block_fk"
+            columns: ["revision_id", "page_id", "block_id"]
+            isOneToOne: false
+            referencedRelation: "roam_editorial_edition_blocks"
+            referencedColumns: ["revision_id", "page_id", "id"]
+          },
+          {
+            foreignKeyName: "roam_editorial_revision_media_page_fk"
+            columns: ["revision_id", "page_id"]
+            isOneToOne: false
+            referencedRelation: "roam_editorial_edition_pages"
+            referencedColumns: ["revision_id", "id"]
+          },
+          {
+            foreignKeyName: "roam_editorial_revision_media_revision_fk"
+            columns: ["edition_id", "revision_id"]
+            isOneToOne: false
+            referencedRelation: "roam_editorial_edition_revisions"
+            referencedColumns: ["edition_id", "id"]
+          },
+        ]
+      }
+      roam_editorial_edition_revisions: {
+        Row: {
+          approved_at: string | null
+          approved_by: string | null
+          author_presentation: NonNullable<Json>
+          based_on_revision_id: string | null
+          based_on_revision_number: number | null
+          city: string | null
+          content_schema_version: number
+          created_at: string
+          created_by: string | null
+          description: string | null
+          design_settings: NonNullable<Json>
+          edit_version: number
+          edition_id: string
+          id: string
+          revision_number: number
+          status: string
+          subtitle: string | null
+          theme_key: string | null
+          title: string
+          updated_at: string
+          updated_by: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          approved_at?: string | null
+          approved_by?: string | null
+          author_presentation?: NonNullable<Json>
+          based_on_revision_id?: string | null
+          based_on_revision_number?: number | null
+          city?: string | null
+          content_schema_version?: number
+          created_at?: string
+          created_by?: string | null
+          description?: string | null
+          design_settings?: NonNullable<Json>
+          edit_version?: number
+          edition_id: string
+          id?: string
+          revision_number: number
+          status?: string
+          subtitle?: string | null
+          theme_key?: string | null
+          title: string
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Update: {
+          approved_at?: string | null
+          approved_by?: string | null
+          author_presentation?: NonNullable<Json>
+          based_on_revision_id?: string | null
+          based_on_revision_number?: number | null
+          city?: string | null
+          content_schema_version?: number
+          created_at?: string
+          created_by?: string | null
+          description?: string | null
+          design_settings?: NonNullable<Json>
+          edit_version?: number
+          edition_id?: string
+          id?: string
+          revision_number?: number
+          status?: string
+          subtitle?: string | null
+          theme_key?: string | null
+          title?: string
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "roam_editorial_revisions_edition_fk"
+            columns: ["edition_id"]
+            isOneToOne: false
+            referencedRelation: "roam_editorial_editions"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "roam_editorial_revisions_parent_fk"
+            columns: [
+              "edition_id",
+              "based_on_revision_id",
+              "based_on_revision_number",
+            ]
+            isOneToOne: false
+            referencedRelation: "roam_editorial_edition_revisions"
+            referencedColumns: ["edition_id", "id", "revision_number"]
+          },
+        ]
+      }
       roam_editorial_edition_soundtracks: {
         Row: {
           created_at: string
@@ -8864,6 +9266,7 @@ export type Database = {
           approved_at: string | null
           approved_by: string | null
           city: string | null
+          composition_mode: string
           created_at: string
           created_by: string
           creator_permission_recorded_at: string | null
@@ -8876,6 +9279,7 @@ export type Database = {
           id: string
           is_public: boolean
           published_at: string | null
+          published_revision_id: string | null
           source_collection_id: string | null
           status: string
           subtitle: string | null
@@ -8884,12 +9288,14 @@ export type Database = {
           title: string
           updated_at: string
           updated_by: string | null
+          working_revision_id: string | null
         }
         ComputedFields: never
         Insert: {
           approved_at?: string | null
           approved_by?: string | null
           city?: string | null
+          composition_mode?: string
           created_at?: string
           created_by: string
           creator_permission_recorded_at?: string | null
@@ -8902,6 +9308,7 @@ export type Database = {
           id?: string
           is_public?: boolean
           published_at?: string | null
+          published_revision_id?: string | null
           source_collection_id?: string | null
           status?: string
           subtitle?: string | null
@@ -8910,11 +9317,13 @@ export type Database = {
           title: string
           updated_at?: string
           updated_by?: string | null
+          working_revision_id?: string | null
         }
         Update: {
           approved_at?: string | null
           approved_by?: string | null
           city?: string | null
+          composition_mode?: string
           created_at?: string
           created_by?: string
           creator_permission_recorded_at?: string | null
@@ -8927,6 +9336,7 @@ export type Database = {
           id?: string
           is_public?: boolean
           published_at?: string | null
+          published_revision_id?: string | null
           source_collection_id?: string | null
           status?: string
           subtitle?: string | null
@@ -8935,6 +9345,7 @@ export type Database = {
           title?: string
           updated_at?: string
           updated_by?: string | null
+          working_revision_id?: string | null
         }
         Relationships: [
           {
@@ -8950,6 +9361,20 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "creator_collections"
             referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "roam_editorial_published_revision_fk"
+            columns: ["id", "published_revision_id"]
+            isOneToOne: false
+            referencedRelation: "roam_editorial_edition_revisions"
+            referencedColumns: ["edition_id", "id"]
+          },
+          {
+            foreignKeyName: "roam_editorial_working_revision_fk"
+            columns: ["id", "working_revision_id"]
+            isOneToOne: false
+            referencedRelation: "roam_editorial_edition_revisions"
+            referencedColumns: ["edition_id", "id"]
           },
         ]
       }
@@ -18135,11 +18560,126 @@ export type Database = {
         }
         Returns: Json
       }
+      roam_editorial_clone_revision_content: {
+        Args: { p_source_revision_id: string; p_target_revision_id: string }
+        Returns: Json
+      }
+      roam_editorial_create_composable_edition: {
+        Args: {
+          p_actor_id: string
+          p_city: string
+          p_description: string
+          p_edition_type: string
+          p_subtitle: string
+          p_theme_key: string
+          p_title: string
+        }
+        Returns: Json
+      }
+      roam_editorial_get_or_create_working_revision: {
+        Args: {
+          p_actor_id: string
+          p_edition_id: string
+          p_expected_published_revision_id: string
+        }
+        Returns: Json
+      }
+      roam_editorial_get_public_composition: {
+        Args: { p_edition_id: string; p_summary_only?: boolean }
+        Returns: Json
+      }
+      roam_editorial_get_revision_composition: {
+        Args: { p_actor_id: string; p_edition_id: string; p_scope: string }
+        Returns: Json
+      }
       roam_editorial_import_collection: {
         Args: {
           p_actor_id: string
           p_collection_id: string
           p_edition_id: string
+        }
+        Returns: Json
+      }
+      roam_editorial_lock_working_draft: {
+        Args: {
+          p_actor_id: string
+          p_edition_id: string
+          p_expected_edit_version: number
+          p_revision_id: string
+        }
+        Returns: {
+          approved_at: string | null
+          approved_by: string | null
+          author_presentation: NonNullable<Json>
+          based_on_revision_id: string | null
+          based_on_revision_number: number | null
+          city: string | null
+          content_schema_version: number
+          created_at: string
+          created_by: string | null
+          description: string | null
+          design_settings: NonNullable<Json>
+          edit_version: number
+          edition_id: string
+          id: string
+          revision_number: number
+          status: string
+          subtitle: string | null
+          theme_key: string | null
+          title: string
+          updated_at: string
+          updated_by: string | null
+        }
+        SetofOptions: {
+          from: "*"
+          to: "roam_editorial_edition_revisions"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
+      roam_editorial_mutate_blocks: {
+        Args: {
+          p_actor_id: string
+          p_block_id: string
+          p_edition_id: string
+          p_expected_edit_version: number
+          p_operation: string
+          p_page_id: string
+          p_payload: Json
+          p_revision_id: string
+        }
+        Returns: Json
+      }
+      roam_editorial_mutate_pages: {
+        Args: {
+          p_actor_id: string
+          p_edition_id: string
+          p_expected_edit_version: number
+          p_operation: string
+          p_page_id: string
+          p_payload: Json
+          p_revision_id: string
+        }
+        Returns: Json
+      }
+      roam_editorial_publish_revision: {
+        Args: {
+          p_actor_id: string
+          p_edition_id: string
+          p_expected_edit_version: number
+          p_expected_is_public: boolean
+          p_expected_published_revision_id: string
+          p_revision_id: string
+        }
+        Returns: Json
+      }
+      roam_editorial_register_media_asset: {
+        Args: {
+          p_actor_id: string
+          p_edition_id: string
+          p_expected_edit_version: number
+          p_media_type: string
+          p_revision_id: string
         }
         Returns: Json
       }
@@ -18155,6 +18695,78 @@ export type Database = {
           matched_on: string
           name: string
         }[]
+      }
+      roam_editorial_set_composable_visibility: {
+        Args: {
+          p_actor_id: string
+          p_edition_id: string
+          p_expected_is_public: boolean
+          p_expected_published_revision_id: string
+          p_is_public: boolean
+        }
+        Returns: Json
+      }
+      roam_editorial_set_revision_media: {
+        Args: {
+          p_actor_id: string
+          p_asset_id: string
+          p_block_id: string
+          p_edition_id: string
+          p_expected_edit_version: number
+          p_page_id: string
+          p_revision_id: string
+          p_usage_role: string
+        }
+        Returns: Json
+      }
+      roam_editorial_set_revision_reference: {
+        Args: {
+          p_actor_id: string
+          p_block_id: string
+          p_edition_id: string
+          p_expected_edit_version: number
+          p_page_id: string
+          p_reference_id: string
+          p_reference_type: string
+          p_revision_id: string
+          p_target_id: string
+        }
+        Returns: Json
+      }
+      roam_editorial_transition_media_asset: {
+        Args: {
+          p_action: string
+          p_actor_id: string
+          p_asset_id: string
+          p_edition_id: string
+          p_expected_attempt_count: number
+          p_payload: Json
+        }
+        Returns: Json
+      }
+      roam_editorial_transition_revision_status: {
+        Args: {
+          p_action: string
+          p_actor_id: string
+          p_edition_id: string
+          p_expected_edit_version: number
+          p_revision_id: string
+        }
+        Returns: Json
+      }
+      roam_editorial_update_revision_metadata: {
+        Args: {
+          p_actor_id: string
+          p_edition_id: string
+          p_expected_edit_version: number
+          p_patch: Json
+          p_revision_id: string
+        }
+        Returns: Json
+      }
+      roam_editorial_validate_revision_readiness: {
+        Args: { p_edition_id: string; p_revision_id: string }
+        Returns: Json
       }
       roam_public_collection_creator_verified_venues: {
         Args: { p_collection_id: string }

@@ -1,8 +1,12 @@
-
 import 'server-only'
 
 import { NextResponse } from 'next/server'
 import { requireVenueAdmin } from '@/lib/admin/requireVenueAdmin'
+
+import {
+  rejectNonLegacyEditorialEdition,
+} from '@/lib/editorial/legacyEditionGuard.server'
+
 import { supabaseAdmin } from '@/lib/supabase/admin'
 
 type Context = {
@@ -132,6 +136,22 @@ export async function GET(
       return json({ error: 'Invalid edition ID.' }, 400)
     }
 
+    // ========================================================
+    // LEGACY EDITIONS — COMPOSABLE EDITION ISOLATION
+    //
+    // Existing attribution retrieval remains exclusive to
+    // the legacy administrative editorial workflow.
+    // ========================================================
+
+    const legacyGuardResponse =
+      await rejectNonLegacyEditorialEdition(
+        editionId,
+      )
+
+    if (legacyGuardResponse) {
+      return legacyGuardResponse
+    }
+
     const attribution = await loadAttribution(editionId)
 
     if (!attribution) {
@@ -164,6 +184,24 @@ export async function PATCH(
 
     if (!UUID_PATTERN.test(editionId)) {
       return json({ error: 'Invalid edition ID.' }, 400)
+    }
+
+    // ========================================================
+    // LEGACY EDITIONS — COMPOSABLE EDITION ISOLATION
+    //
+    // Prevent legacy attribution mutations from changing
+    // revision-based composable Editions.
+    //
+    // Existing legacy attribution rules remain unchanged.
+    // ========================================================
+
+    const legacyGuardResponse =
+      await rejectNonLegacyEditorialEdition(
+        editionId,
+      )
+
+    if (legacyGuardResponse) {
+      return legacyGuardResponse
     }
 
     let input: unknown

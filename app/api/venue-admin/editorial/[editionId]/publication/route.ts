@@ -1,10 +1,13 @@
-
 import 'server-only'
 
 import { NextResponse } from 'next/server'
 
 import { requireVenueAdmin } from '@/lib/admin/requireVenueAdmin'
 import { supabaseAdmin } from '@/lib/supabase/admin'
+
+import {
+  rejectNonLegacyEditorialEdition,
+} from '@/lib/editorial/legacyEditionGuard.server'
 
 type Context = {
   params: Promise<{
@@ -127,6 +130,25 @@ export async function GET(
       )
     }
 
+    // ========================================================
+    // LEGACY EDITIONS — COMPOSABLE EDITION ISOLATION
+    //
+    // Preserve the existing publication-state read model
+    // exclusively for legacy Editions.
+    //
+    // Composable Editions retrieve their publication and
+    // revision state through the Editorial Composer.
+    // ========================================================
+
+    const legacyGuardResponse =
+      await rejectNonLegacyEditorialEdition(
+        editionId,
+      )
+
+    if (legacyGuardResponse) {
+      return legacyGuardResponse
+    }
+
     const edition = await loadPublication(editionId)
 
     if (!edition) {
@@ -194,6 +216,32 @@ export async function PATCH(
         { error: 'Invalid edition ID.' },
         400,
       )
+    }
+
+    // ========================================================
+    // LEGACY EDITIONS — COMPOSABLE EDITION ISOLATION
+    //
+    // Preserve the existing legacy publication workflow.
+    //
+    // Composable Editions must publish approved revisions
+    // and manage visibility through their dedicated
+    // revision-aware publication functions.
+    //
+    // Prevent legacy visibility mutations from bypassing
+    // composable revision and publication safeguards.
+    //
+    // Existing legacy publication, unpublication,
+    // permission checks, timestamps, and concurrency
+    // safeguards remain unchanged.
+    // ========================================================
+
+    const legacyGuardResponse =
+      await rejectNonLegacyEditorialEdition(
+        editionId,
+      )
+
+    if (legacyGuardResponse) {
+      return legacyGuardResponse
     }
 
     let input: unknown

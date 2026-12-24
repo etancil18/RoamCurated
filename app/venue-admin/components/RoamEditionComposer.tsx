@@ -8,6 +8,7 @@ import {
 
 import { useRouter } from 'next/navigation'
 import Image from 'next/image'
+import Link from 'next/link'
 
 import {
   uploadEditorialMedia,
@@ -30,7 +31,6 @@ import {
   SUPPORTED_CITIES,
   normalizeCityKey,
 } from '@/lib/cities/normalizeCity'
-
 
 /* ============================================================
  * ROAM EDITORIAL COMPOSER
@@ -55,7 +55,6 @@ type Props = {
   editions: ComposerLibraryEdition[]
 }
 
-
 const MUTATION_ENDPOINT =
   '/api/venue-admin/editorial/composition'
 
@@ -71,7 +70,6 @@ const PRIMARY_BUTTON_CLASS =
 const PANEL_CLASS =
   'min-w-0 rounded-2xl border border-slate-700/60 bg-[#101e30] p-4'
 
-
 const EDITORIAL_BLOCK_CHOICES = [
   'heading',
   'subheading',
@@ -86,7 +84,6 @@ const EDITORIAL_BLOCK_CHOICES = [
   'divider',
 ] as const
 
-
 const TEXT_BLOCK_TYPES = new Set([
   'heading',
   'subheading',
@@ -94,7 +91,6 @@ const TEXT_BLOCK_TYPES = new Set([
   'caption',
   'quote',
 ])
-
 
 const EDITORIAL_VENUE_CITIES =
   SUPPORTED_CITIES.filter((city) =>
@@ -108,7 +104,6 @@ const EDITORIAL_VENUE_CITIES =
     ].includes(city.value),
   )
 
-
 /* ============================================================
  * REQUEST HELPERS
  * ============================================================ */
@@ -117,14 +112,10 @@ async function request<T>(
   url: string,
   init?: RequestInit,
 ): Promise<T> {
-
   const response = await fetch(url, {
     ...init,
-
     credentials: 'same-origin',
-
     cache: 'no-store',
-
     headers: {
       'Content-Type': 'application/json',
     },
@@ -135,7 +126,6 @@ async function request<T>(
     .catch(() => null)
 
   if (!response.ok) {
-
     if (
       payload &&
       typeof payload === 'object' &&
@@ -151,9 +141,7 @@ async function request<T>(
   }
 
   return payload as T
-
 }
-
 
 async function mutate(
   body: Record<string, unknown>,
@@ -162,26 +150,21 @@ async function mutate(
     MUTATION_ENDPOINT,
     {
       method: 'POST',
-
       body: JSON.stringify(body),
     },
   )
 }
 
-
 function readFormString(
   form: FormData,
   key: string,
 ): string {
-
   const value = form.get(key)
 
   return typeof value === 'string'
     ? value.trim()
     : ''
-
 }
-
 
 function nullableFormString(
   form: FormData,
@@ -190,27 +173,22 @@ function nullableFormString(
   return readFormString(form, key) || null
 }
 
-
 function contentString(
   block: EditorialBlockRecord,
   key: string,
 ): string {
-
   const value = block.content[key]
 
   return typeof value === 'string'
     ? value
     : ''
-
 }
-
 
 function moveItem(
   ids: string[],
   id: string,
   direction: -1 | 1,
 ): string[] {
-
   const next = [...ids]
 
   const index = next.indexOf(id)
@@ -231,16 +209,13 @@ function moveItem(
   ]
 
   return next
-
 }
-
 
 function formatLabel(
   value: string,
 ): string {
   return value.replaceAll('_', ' ')
 }
-
 
 /* ============================================================
  * FORM CONTROLS
@@ -251,7 +226,6 @@ function CitySelect({
 }: {
   defaultValue?: string | null
 }) {
-
   return (
     <select
       name="city"
@@ -260,27 +234,21 @@ function CitySelect({
       }
       className={INPUT_CLASS}
     >
-
       <option value="">
         Select a city
       </option>
 
       {EDITORIAL_VENUE_CITIES.map((city) => (
-
         <option
           key={city.value}
           value={city.value}
         >
           {city.label}
         </option>
-
       ))}
-
     </select>
   )
-
 }
-
 
 /* ============================================================
  * MEDIA ASSOCIATION SELECTOR
@@ -300,10 +268,8 @@ function MediaSelector({
   selectedAssetId: string | null
   onChange: (assetId: string | null) => void
 }) {
-
   return (
     <label className="block space-y-2">
-
       <span className="text-xs text-slate-400">
         {label}
       </span>
@@ -315,13 +281,11 @@ function MediaSelector({
           onChange(event.target.value || null)
         }
       >
-
         <option value="">
           No media selected
         </option>
 
         {assets.map((asset, index) => (
-
           <option
             key={asset.id}
             value={asset.id}
@@ -333,16 +297,11 @@ function MediaSelector({
             {' · '}
             {formatLabel(asset.processing_status)}
           </option>
-
         ))}
-
       </select>
-
     </label>
   )
-
 }
-
 
 /* ============================================================
  * EDITORIAL MEDIA PREVIEW
@@ -362,13 +321,11 @@ function editorialMediaPreviewUrl(
   )}`
 }
 
-
 function EditorialMediaPreview({
   asset,
 }: {
   asset: EditorialMediaAssetRecord
 }) {
-
   if (
     asset.processing_status !== 'ready'
   ) {
@@ -403,9 +360,7 @@ function EditorialMediaPreview({
       className="mx-auto max-h-[600px] w-full rounded-sm object-contain"
     />
   )
-
 }
-
 
 /* ============================================================
  * CONTENT PREVIEW
@@ -423,62 +378,48 @@ function BlockPreview({
   asset: EditorialMediaAssetRecord | null
   hasReference: boolean
 }) {
-
   const content =
     contentString(block, 'text')
 
   switch (block.block_type) {
-
     case 'heading':
-
       return (
         <h2 className="font-serif text-3xl leading-tight">
           {content || 'Heading'}
         </h2>
       )
 
-
     case 'subheading':
-
       return (
         <h3 className="font-serif text-xl">
           {content || 'Subheading'}
         </h3>
       )
 
-
     case 'paragraph':
-
       return (
         <p className="whitespace-pre-wrap font-serif leading-7">
           {content}
         </p>
       )
 
-
     case 'caption':
-
       return (
         <p className="text-xs italic leading-5 text-stone-600">
           {content}
         </p>
       )
 
-
     case 'quote':
-
       return (
         <blockquote className="border-l border-stone-400 pl-5 font-serif text-2xl italic leading-relaxed">
           {content}
         </blockquote>
       )
 
-
     case 'author_profile':
-
       return (
         <div className="space-y-3">
-
           <h3 className="font-serif text-2xl">
             {contentString(block, 'name')}
           </h3>
@@ -486,10 +427,8 @@ function BlockPreview({
           <p className="whitespace-pre-wrap font-serif leading-7">
             {contentString(block, 'bio')}
           </p>
-
         </div>
       )
-
 
     // ========================================================
     // EDITORIAL MEDIA — ACTUAL IMAGE AND VIDEO PREVIEW
@@ -497,7 +436,6 @@ function BlockPreview({
 
     case 'image':
     case 'video':
-
       if (
         asset &&
         asset.processing_status === 'ready' &&
@@ -516,10 +454,8 @@ function BlockPreview({
         </div>
       )
 
-
     case 'venue_reference':
     case 'collection_reference':
-
       return (
         <div className="border-t border-stone-300 py-3 text-sm text-stone-600">
           {hasReference
@@ -528,26 +464,19 @@ function BlockPreview({
         </div>
       )
 
-
     case 'divider':
-
       return (
         <hr className="border-stone-400" />
       )
 
-
     default:
-
       return (
         <p className="text-sm text-stone-500">
           Preview unavailable for this block.
         </p>
       )
-
   }
-
 }
-
 
 /* ============================================================
  * EDITORIAL COMPOSER
@@ -556,7 +485,6 @@ function BlockPreview({
 export default function RoamEditionComposer({
   editions,
 }: Props) {
-
   const router = useRouter()
 
   const busyRef = useRef(false)
@@ -580,27 +508,22 @@ export default function RoamEditionComposer({
   const [selectedPageId, setSelectedPageId] =
     useState<string | null>(null)
 
-
   const revision =
     composition?.revision ?? null
 
-
   const pages =
     composition?.pages ?? []
-
 
   const selectedPage =
     pages.find(
       (page) => page.id === selectedPageId,
     ) ?? null
 
-
   const pageBlocks =
     composition?.blocks.filter(
       (block) =>
         block.page_id === selectedPageId,
     ) ?? []
-
 
   /* ========================================================
    * EDITORIAL MEDIA — COVER AND PAGE BACKGROUND
@@ -638,12 +561,48 @@ export default function RoamEditionComposer({
         asset.processing_status === 'ready',
     ) ?? null
 
-
   const canEdit =
     composition?.edition.status !== 'archived'
 
     && revision?.status === 'draft'
 
+  /* ========================================================
+   * COMPOSABLE EDITIONS — PUBLICATION STATE
+   *
+   * Publication state belongs to the Edition itself,
+   * independently of any currently open working revision.
+   *
+   * An existing published revision can remain live
+   * while a newer revision is being composed.
+   *
+   * Publishing requires an approved working revision.
+   * Unpublishing does not delete that published revision.
+   * ====================================================== */
+
+  const hasPublishedRevision =
+    Boolean(
+      composition?.edition.published_revision_id,
+    )
+
+  const isEditionPublic =
+    composition?.edition.is_public === true
+
+  const canPublishRevision =
+    Boolean(
+      composition &&
+      revision &&
+      composition.edition.status !== 'archived' &&
+      composition.edition.working_revision_id ===
+        revision.id &&
+      revision.status === 'approved',
+    )
+
+  const canManageVisibility =
+    Boolean(
+      composition &&
+      hasPublishedRevision &&
+      composition.edition.status !== 'archived',
+    )
 
   /* ========================================================
    * SERIALIZE EDITOR OPERATIONS
@@ -655,7 +614,6 @@ export default function RoamEditionComposer({
   async function run(
     operation: () => Promise<void>,
   ) {
-
     if (busyRef.current) return
 
     busyRef.current = true
@@ -667,32 +625,22 @@ export default function RoamEditionComposer({
     setNotice(null)
 
     try {
-
       await operation()
-
     } catch (operationError) {
-
       setError(
         operationError instanceof Error
           ? operationError.message
           : 'Editorial operation failed.',
       )
-
     } finally {
-
       busyRef.current = false
-
       setBusy(false)
-
     }
-
   }
-
 
   async function loadComposition(
     editionId: string,
   ) {
-
     setSelectedEditionId(editionId)
 
     setComposition(null)
@@ -708,7 +656,6 @@ export default function RoamEditionComposer({
     setComposition(result.composition)
 
     setSelectedPageId((current) => {
-
       if (
         result.composition.pages.some(
           (page) => page.id === current,
@@ -718,22 +665,16 @@ export default function RoamEditionComposer({
       }
 
       return result.composition.pages[0]?.id ?? null
-
     })
-
   }
-
 
   async function changeRevision(
     body: Record<string, unknown>,
   ) {
-
     if (!composition || !revision) return
 
     await run(async () => {
-
       await mutate({
-
         ...body,
 
         editionId:
@@ -744,17 +685,13 @@ export default function RoamEditionComposer({
 
         expectedEditVersion:
           revision.edit_version,
-
       })
 
       await loadComposition(
         composition.edition.id,
       )
-
     })
-
   }
-
 
   /* ========================================================
    * CREATE EDITION
@@ -763,7 +700,6 @@ export default function RoamEditionComposer({
   function createEdition(
     event: FormEvent<HTMLFormElement>,
   ) {
-
     event.preventDefault()
 
     const formElement = event.currentTarget
@@ -771,9 +707,7 @@ export default function RoamEditionComposer({
     const form = new FormData(formElement)
 
     void run(async () => {
-
       await mutate({
-
         action:
           'create_edition',
 
@@ -785,7 +719,6 @@ export default function RoamEditionComposer({
 
         city:
           nullableFormString(form, 'city'),
-
       })
 
       formElement.reset()
@@ -795,26 +728,20 @@ export default function RoamEditionComposer({
       setNotice(
         'Edition created. Select it from the library to begin writing.',
       )
-
     })
-
   }
-
 
   /* ========================================================
    * OPEN OR CREATE WORKING REVISION
    * ====================================================== */
 
   function startWorkingRevision() {
-
     if (!composition) return
 
     const edition = composition.edition
 
     void run(async () => {
-
       await mutate({
-
         action:
           'get_or_create_working_revision',
 
@@ -823,17 +750,13 @@ export default function RoamEditionComposer({
 
         expectedPublishedRevisionId:
           edition.published_revision_id,
-
       })
 
       await loadComposition(edition.id)
 
       router.refresh()
-
     })
-
   }
-
 
   /* ========================================================
    * UPDATE EDITORIAL METADATA
@@ -842,19 +765,16 @@ export default function RoamEditionComposer({
   function saveMetadata(
     event: FormEvent<HTMLFormElement>,
   ) {
-
     event.preventDefault()
 
     const form =
       new FormData(event.currentTarget)
 
     void changeRevision({
-
       action:
         'update_metadata',
 
       patch: {
-
         title:
           readFormString(form, 'title'),
 
@@ -866,13 +786,9 @@ export default function RoamEditionComposer({
 
         city:
           nullableFormString(form, 'city'),
-
       },
-
     })
-
   }
-
 
   /* ========================================================
    * CREATE PAGE
@@ -881,14 +797,12 @@ export default function RoamEditionComposer({
   function createPage(
     event: FormEvent<HTMLFormElement>,
   ) {
-
     event.preventDefault()
 
     const form =
       new FormData(event.currentTarget)
 
     void changeRevision({
-
       action:
         'mutate_pages',
 
@@ -902,11 +816,8 @@ export default function RoamEditionComposer({
         page_type:
           readFormString(form, 'page_type'),
       },
-
     })
-
   }
-
 
   /* ========================================================
    * CREATE BLOCK
@@ -915,7 +826,6 @@ export default function RoamEditionComposer({
   function createBlock(
     event: FormEvent<HTMLFormElement>,
   ) {
-
     event.preventDefault()
 
     if (!selectedPageId) return
@@ -924,7 +834,6 @@ export default function RoamEditionComposer({
       new FormData(event.currentTarget)
 
     void changeRevision({
-
       action:
         'mutate_blocks',
 
@@ -943,11 +852,8 @@ export default function RoamEditionComposer({
 
         content: {},
       },
-
     })
-
   }
-
 
   /* ========================================================
    * UPLOAD AND PROCESS EDITORIAL MEDIA
@@ -956,7 +862,6 @@ export default function RoamEditionComposer({
   function uploadMedia(
     event: FormEvent<HTMLFormElement>,
   ) {
-
     event.preventDefault()
 
     if (
@@ -987,9 +892,7 @@ export default function RoamEditionComposer({
       composition.edition.id
 
     void run(async () => {
-
       try {
-
         const { assetId } =
           await uploadEditorialMedia({
             editionId,
@@ -1008,15 +911,12 @@ export default function RoamEditionComposer({
             method: 'POST',
           },
         )
-
       } catch (uploadError) {
-
         await loadComposition(
           editionId,
         ).catch(() => undefined)
 
         throw uploadError
-
       }
 
       await loadComposition(
@@ -1026,24 +926,172 @@ export default function RoamEditionComposer({
       setNotice(
         'Media is ready to add to your Edition.',
       )
-
     })
-
   }
 
+  /* ========================================================
+   * COMPOSABLE EDITIONS — PUBLISH APPROVED REVISION
+   *
+   * The existing server publication function owns:
+   * - Publication eligibility.
+   * - Approved revision validation.
+   * - Structural readiness.
+   * - Published revision promotion.
+   * - Edition metadata synchronization.
+   * - Existing publication-related database triggers.
+   *
+   * No direct database writes are performed by the client.
+   *
+   * Publication clears the working revision pointer,
+   * preserves historical revisions and makes the approved
+   * revision the publicly accessible version.
+   * ====================================================== */
+
+  function publishRevision() {
+    if (
+      busyRef.current ||
+      !composition ||
+      !revision ||
+      !canPublishRevision
+    ) {
+      return
+    }
+
+    const edition =
+      composition.edition
+
+    const approvedRevision =
+      revision
+
+    const confirmationMessage =
+      edition.is_public
+        ? 'Publish this approved revision? It will replace the currently public version of this Edition. The previous revision will be preserved.'
+        : edition.published_revision_id
+          ? 'Publish this approved revision and make the Edition publicly accessible again? The previous published revision will be preserved.'
+          : 'Publish this Edition? It will become publicly accessible in the Roam Editions library.'
+
+    if (
+      !window.confirm(confirmationMessage)
+    ) {
+      return
+    }
+
+    void run(async () => {
+      await mutate({
+        action:
+          'publish_revision',
+
+        editionId:
+          edition.id,
+
+        revisionId:
+          approvedRevision.id,
+
+        expectedEditVersion:
+          approvedRevision.edit_version,
+
+        expectedPublishedRevisionId:
+          edition.published_revision_id,
+
+        expectedIsPublic:
+          edition.is_public,
+      })
+
+      await loadComposition(
+        edition.id,
+      )
+
+      router.refresh()
+
+      setNotice(
+        'Edition published successfully.',
+      )
+    })
+  }
+
+  /* ========================================================
+   * COMPOSABLE EDITIONS — PUBLICATION VISIBILITY
+   *
+   * Unpublishing changes public visibility without
+   * deleting editorial revisions or media.
+   *
+   * Republication restores the existing approved
+   * published revision, not an unfinished working draft.
+   *
+   * The server remains authoritative over eligibility.
+   * ====================================================== */
+
+  function setPublicationVisibility(
+    isPublic: boolean,
+  ) {
+    if (
+      busyRef.current ||
+      !composition ||
+      !canManageVisibility
+    ) {
+      return
+    }
+
+    const edition =
+      composition.edition
+
+    if (
+      !edition.published_revision_id ||
+      edition.is_public === isPublic
+    ) {
+      return
+    }
+
+    const confirmationMessage =
+      isPublic
+        ? 'Republish the previously published revision? Any newer working revision will remain private. Save any unsaved edits before continuing.'
+        : 'Unpublish this Edition? It will be removed from public access, but its published revision, working revision and media will be preserved. Save any unsaved edits before continuing.'
+
+    if (
+      !window.confirm(confirmationMessage)
+    ) {
+      return
+    }
+
+    void run(async () => {
+      await mutate({
+        action:
+          'set_visibility',
+
+        editionId:
+          edition.id,
+
+        expectedPublishedRevisionId:
+          edition.published_revision_id,
+
+        expectedIsPublic:
+          edition.is_public,
+
+        isPublic,
+      })
+
+      await loadComposition(
+        edition.id,
+      )
+
+      router.refresh()
+
+      setNotice(
+        isPublic
+          ? 'Edition republished successfully.'
+          : 'Edition unpublished. Its editorial content and revision history have been preserved.',
+      )
+    })
+  }
 
   /* ========================================================
    * RENDER COMPOSER
    * ====================================================== */
 
   return (
-
     <section className="space-y-6">
-
       <header className="flex flex-wrap items-start justify-between gap-4">
-
         <div>
-
           <h1 className="font-serif text-3xl text-white">
             Editorial Composer
           </h1>
@@ -1051,7 +1099,6 @@ export default function RoamEditionComposer({
           <p className="mt-2 text-sm text-slate-400">
             Create and compose a Roam editorial.
           </p>
-
         </div>
 
         {busy && (
@@ -1059,43 +1106,32 @@ export default function RoamEditionComposer({
             Working…
           </span>
         )}
-
       </header>
 
-
       {error && (
-
         <div
           role="alert"
           className="rounded-xl border border-red-500/30 bg-red-950/30 p-3 text-sm text-red-200"
         >
           {error}
         </div>
-
       )}
 
-
       {notice && (
-
         <div
           role="status"
           className="rounded-xl border border-emerald-500/30 bg-emerald-950/30 p-3 text-sm text-emerald-200"
         >
           {notice}
         </div>
-
       )}
 
-
       <div className="grid items-start gap-5 xl:grid-cols-[260px_minmax(0,1fr)_340px]">
-
-
         {/* ==================================================
             EDITION AND PAGE LIBRARY
         ================================================== */}
 
         <aside className={`${PANEL_CLASS} space-y-5`}>
-
           <h2 className="text-sm font-semibold">
             Edition library
           </h2>
@@ -1104,9 +1140,7 @@ export default function RoamEditionComposer({
             onSubmit={createEdition}
             className="space-y-2"
           >
-
             <fieldset disabled={busy} className="space-y-2">
-
               <input
                 name="title"
                 required
@@ -1123,16 +1157,11 @@ export default function RoamEditionComposer({
               >
                 + New Edition
               </button>
-
             </fieldset>
-
           </form>
 
-
           <div className="space-y-2">
-
             {editions.map((edition) => (
-
               <button
                 key={edition.id}
                 type="button"
@@ -1146,10 +1175,8 @@ export default function RoamEditionComposer({
                   edition.id === selectedEditionId
                     ? 'border-blue-400 bg-blue-500/10'
                     : 'border-slate-700 hover:border-slate-500',
-
                 ].join(' ')}
               >
-
                 <span className="block font-medium">
                   {edition.title}
                 </span>
@@ -1157,16 +1184,11 @@ export default function RoamEditionComposer({
                 <span className="mt-1 block text-xs text-slate-400">
                   {edition.is_public ? 'Published' : 'Private'}
                 </span>
-
               </button>
-
             ))}
-
           </div>
 
-
           {composition && (
-
             <button
               type="button"
               disabled={busy}
@@ -1179,12 +1201,9 @@ export default function RoamEditionComposer({
             >
               Refresh composition
             </button>
-
           )}
 
-
           {selectedEditionId && !composition && !busy && (
-
             <button
               type="button"
               className={BUTTON_CLASS}
@@ -1196,17 +1215,13 @@ export default function RoamEditionComposer({
             >
               Retry loading
             </button>
-
           )}
 
-
           {revision && (
-
             <fieldset
               disabled={busy || !canEdit}
               className="space-y-3 border-t border-slate-700 pt-4"
             >
-
               <h2 className="text-sm font-semibold">
                 Pages
               </h2>
@@ -1215,21 +1230,16 @@ export default function RoamEditionComposer({
                 onSubmit={createPage}
                 className="space-y-2"
               >
-
                 <select
                   name="page_type"
                   defaultValue="narrative"
                   className={INPUT_CLASS}
                 >
-
                   {EDITORIAL_PAGE_TYPES.map((type) => (
-
                     <option key={type} value={type}>
                       {formatLabel(type)}
                     </option>
-
                   ))}
-
                 </select>
 
                 <button
@@ -1238,17 +1248,13 @@ export default function RoamEditionComposer({
                 >
                   + Add page
                 </button>
-
               </form>
 
-
               {pages.map((page, index) => (
-
                 <div
                   key={page.id}
                   className="flex items-center gap-1"
                 >
-
                   <button
                     type="button"
                     onClick={() =>
@@ -1260,7 +1266,6 @@ export default function RoamEditionComposer({
                   </button>
 
                   {([-1, 1] as const).map((direction) => (
-
                     <button
                       key={direction}
                       type="button"
@@ -1276,7 +1281,6 @@ export default function RoamEditionComposer({
                           : 'Move page down'
                       }
                       onClick={() => void changeRevision({
-
                         action:
                           'mutate_pages',
 
@@ -1294,29 +1298,19 @@ export default function RoamEditionComposer({
                               direction,
                             ),
                         },
-
                       })}
                     >
                       {direction === -1 ? '↑' : '↓'}
                     </button>
-
                   ))}
-
                 </div>
-
               ))}
-
             </fieldset>
-
           )}
 
-
           {revision && !canEdit && (
-
             <div className="space-y-2 border-t border-slate-700 pt-3">
-
               {pages.map((page, index) => (
-
                 <button
                   type="button"
                   key={page.id}
@@ -1328,32 +1322,22 @@ export default function RoamEditionComposer({
                 >
                   {index + 1}. {formatLabel(page.page_type)}
                 </button>
-
               ))}
-
             </div>
-
           )}
-
         </aside>
-
 
         {/* ==================================================
             EDITORIAL PAGE PREVIEW
         ================================================== */}
 
         <main className="min-w-0 space-y-4">
-
           {!composition ? (
-
             <div className={PANEL_CLASS}>
               Select an Edition to begin composing.
             </div>
-
           ) : !revision ? (
-
             <div className={`${PANEL_CLASS} space-y-3`}>
-
               <p>No working revision is available.</p>
 
               <button
@@ -1367,17 +1351,11 @@ export default function RoamEditionComposer({
               >
                 Start working revision
               </button>
-
             </div>
-
           ) : (
-
             <>
-
               <div className="flex flex-wrap items-center justify-between gap-3">
-
                 <div>
-
                   <h2 className="font-serif text-2xl">
                     {revision.title}
                   </h2>
@@ -1387,21 +1365,16 @@ export default function RoamEditionComposer({
                     {' · '}
                     {formatLabel(revision.status)}
                   </p>
-
                 </div>
 
                 {selectedPage && (
-
                   <span className="text-xs text-slate-400">
                     Page {selectedPage.position + 1}
                     {' of '}
                     {pages.length}
                   </span>
-
                 )}
-
               </div>
-
 
               {/* ==============================================
                   EDITORIAL MEDIA — PAGE BACKGROUND PREVIEW
@@ -1418,11 +1391,8 @@ export default function RoamEditionComposer({
                     : undefined
                 }
               >
-
                 {selectedPage?.page_type === 'cover' && (
-
                   <header className="mb-10 border-b border-stone-400 pb-7">
-
                     {/* ========================================
                         EDITORIAL MEDIA — COVER PREVIEW
                     ======================================== */}
@@ -1444,24 +1414,16 @@ export default function RoamEditionComposer({
                     </h1>
 
                     {revision.subtitle && (
-
                       <p className="mt-5 font-serif text-lg italic">
                         {revision.subtitle}
                       </p>
-
                     )}
-
                   </header>
-
                 )}
 
-
                 <div className="space-y-6">
-
                   {pageBlocks.map((block) => (
-
                     <BlockPreview
-
                       key={block.id}
 
                       block={block}
@@ -1488,57 +1450,40 @@ export default function RoamEditionComposer({
                             reference.block_id === block.id,
                         )
                       }
-
                     />
-
                   ))}
-
                 </div>
 
-
                 {!selectedPage && (
-
                   <p className="font-serif text-stone-500">
                     Add a page to begin your editorial.
                   </p>
-
                 )}
-
               </div>
-
             </>
-
           )}
-
         </main>
-
 
         {/* ==================================================
             CONTENT AND EDITORIAL CONTROLS
         ================================================== */}
 
         <aside className={`${PANEL_CLASS} space-y-6`}>
-
           {revision && composition && (
-
             <>
-
               <form
                 key={`${revision.id}:${revision.edit_version}`}
                 onSubmit={saveMetadata}
               >
-
                 <fieldset
                   disabled={busy || !canEdit}
                   className="space-y-3"
                 >
-
                   <h2 className="text-sm font-semibold">
                     Edition details
                   </h2>
 
                   <label className="block space-y-1">
-
                     <span className="text-xs text-slate-400">
                       Title
                     </span>
@@ -1552,7 +1497,6 @@ export default function RoamEditionComposer({
                       }
                       className={INPUT_CLASS}
                     />
-
                   </label>
 
                   <input
@@ -1582,11 +1526,8 @@ export default function RoamEditionComposer({
                   >
                     Save details
                   </button>
-
                 </fieldset>
-
               </form>
-
 
               {/* ==============================================
                   EDITORIAL MEDIA LIBRARY
@@ -1600,12 +1541,10 @@ export default function RoamEditionComposer({
                 onSubmit={uploadMedia}
                 className="space-y-3 border-t border-slate-700 pt-4"
               >
-
                 <fieldset
                   disabled={busy || !canEdit}
                   className="space-y-3"
                 >
-
                   <h2 className="text-sm font-semibold">
                     Editorial media
                   </h2>
@@ -1635,22 +1574,16 @@ export default function RoamEditionComposer({
                   >
                     Upload media
                   </button>
-
                 </fieldset>
 
-
                 {composition.mediaAssets.length > 0 && (
-
                   <div className="space-y-2">
-
                     {composition.mediaAssets.map(
                       (asset) => (
-
                         <div
                           key={asset.id}
                           className="flex items-center justify-between gap-2 rounded-lg border border-slate-700 px-3 py-2 text-xs"
                         >
-
                           <span className="text-slate-300">
                             {formatLabel(asset.media_type)}
                           </span>
@@ -1668,50 +1601,36 @@ export default function RoamEditionComposer({
                               asset.processing_status,
                             )}
                           </span>
-
                         </div>
-
                       ),
                     )}
-
                   </div>
-
                 )}
-
               </form>
 
-
               {selectedPage && (
-
                 <fieldset
                   disabled={busy || !canEdit}
                   className="space-y-4 border-t border-slate-700 pt-4"
                 >
-
                   <h2 className="text-sm font-semibold capitalize">
                     {formatLabel(selectedPage.page_type)} page
                   </h2>
-
 
                   <form
                     onSubmit={createBlock}
                     className="space-y-2"
                   >
-
                     <select
                       name="block_type"
                       defaultValue="paragraph"
                       className={INPUT_CLASS}
                     >
-
                       {EDITORIAL_BLOCK_CHOICES.map((type) => (
-
                         <option key={type} value={type}>
                           {formatLabel(type)}
                         </option>
-
                       ))}
-
                     </select>
 
                     <button
@@ -1720,12 +1639,9 @@ export default function RoamEditionComposer({
                     >
                       + Add content block
                     </button>
-
                   </form>
 
-
                   <MediaSelector
-
                     label="Page background"
 
                     assets={
@@ -1743,7 +1659,6 @@ export default function RoamEditionComposer({
                     }
 
                     onChange={(assetId) => void changeRevision({
-
                       action:
                         'set_media',
 
@@ -1757,16 +1672,11 @@ export default function RoamEditionComposer({
                         null,
 
                       assetId,
-
                     })}
-
                   />
 
-
                   {selectedPage.page_type === 'cover' && (
-
                     <MediaSelector
-
                       label="Edition cover"
 
                       assets={
@@ -1783,7 +1693,6 @@ export default function RoamEditionComposer({
                       }
 
                       onChange={(assetId) => void changeRevision({
-
                         action:
                           'set_media',
 
@@ -1797,16 +1706,11 @@ export default function RoamEditionComposer({
                           null,
 
                         assetId,
-
                       })}
-
                     />
-
                   )}
 
-
                   {pageBlocks.map((block, index) => {
-
                     const reference =
                       composition.references.find(
                         (item) =>
@@ -1814,24 +1718,18 @@ export default function RoamEditionComposer({
                       )
 
                     return (
-
                       <div
                         key={`${block.id}:${revision.edit_version}`}
                         className="space-y-3 rounded-xl border border-slate-700 p-3"
                       >
-
                         <div className="flex flex-wrap items-center justify-between gap-2">
-
                           <span className="text-xs font-medium capitalize">
                             {formatLabel(block.block_type)}
                           </span>
 
                           <div className="flex gap-1">
-
                             {([-1, 1] as const).map((direction) => (
-
                               <button
-
                                 key={direction}
 
                                 type="button"
@@ -1851,7 +1749,6 @@ export default function RoamEditionComposer({
                                 }
 
                                 onClick={() => void changeRevision({
-
                                   action:
                                     'mutate_blocks',
 
@@ -1865,7 +1762,6 @@ export default function RoamEditionComposer({
                                     null,
 
                                   payload: {
-
                                     block_ids:
                                       moveItem(
                                         pageBlocks.map(
@@ -1874,26 +1770,19 @@ export default function RoamEditionComposer({
                                         block.id,
                                         direction,
                                       ),
-
                                   },
-
                                 })}
-
                               >
                                 {direction === -1 ? '↑' : '↓'}
                               </button>
-
                             ))}
 
-
                             <button
-
                               type="button"
 
                               className={BUTTON_CLASS}
 
                               onClick={() => {
-
                                 if (
                                   !window.confirm(
                                     'Delete this content block?',
@@ -1901,7 +1790,6 @@ export default function RoamEditionComposer({
                                 ) return
 
                                 void changeRevision({
-
                                   action:
                                     'mutate_blocks',
 
@@ -1915,35 +1803,25 @@ export default function RoamEditionComposer({
                                     block.id,
 
                                   payload: {},
-
                                 })
-
                               }}
-
                             >
                               Delete
                             </button>
-
                           </div>
-
                         </div>
 
-
                         {TEXT_BLOCK_TYPES.has(block.block_type) && (
-
                           <form
-
                             className="space-y-2"
 
                             onSubmit={(event) => {
-
                               event.preventDefault()
 
                               const form =
                                 new FormData(event.currentTarget)
 
                               void changeRevision({
-
                                 action:
                                   'mutate_blocks',
 
@@ -1964,13 +1842,9 @@ export default function RoamEditionComposer({
                                       readFormString(form, 'text'),
                                   },
                                 },
-
                               })
-
                             }}
-
                           >
-
                             <textarea
                               name="text"
                               rows={4}
@@ -1986,27 +1860,20 @@ export default function RoamEditionComposer({
                             >
                               Save text
                             </button>
-
                           </form>
-
                         )}
 
-
                         {block.block_type === 'author_profile' && (
-
                           <form
-
                             className="space-y-2"
 
                             onSubmit={(event) => {
-
                               event.preventDefault()
 
                               const form =
                                 new FormData(event.currentTarget)
 
                               void changeRevision({
-
                                 action:
                                   'mutate_blocks',
 
@@ -2030,13 +1897,9 @@ export default function RoamEditionComposer({
                                       readFormString(form, 'bio'),
                                   },
                                 },
-
                               })
-
                             }}
-
                           >
-
                             <input
                               name="name"
                               required
@@ -2064,17 +1927,12 @@ export default function RoamEditionComposer({
                             >
                               Save author
                             </button>
-
                           </form>
-
                         )}
-
 
                         {(block.block_type === 'image' ||
                           block.block_type === 'video') && (
-
                           <MediaSelector
-
                             label="Attached media"
 
                             assets={
@@ -2092,7 +1950,6 @@ export default function RoamEditionComposer({
                             }
 
                             onChange={(assetId) => void changeRevision({
-
                               action:
                                 'set_media',
 
@@ -2106,23 +1963,16 @@ export default function RoamEditionComposer({
                                 block.id,
 
                               assetId,
-
                             })}
-
                           />
-
                         )}
-
 
                         {(block.block_type === 'venue_reference' ||
                           block.block_type === 'collection_reference') && (
-
                           <form
-
                             className="space-y-2"
 
                             onSubmit={(event) => {
-
                               event.preventDefault()
 
                               const form =
@@ -2134,7 +1984,6 @@ export default function RoamEditionComposer({
                                   : 'collection'
 
                               void changeRevision({
-
                                 action:
                                   'set_reference',
 
@@ -2151,13 +2000,9 @@ export default function RoamEditionComposer({
 
                                 targetId:
                                   readFormString(form, 'targetId'),
-
                               })
-
                             }}
-
                           >
-
                             <input
                               name="targetId"
                               required
@@ -2176,26 +2021,18 @@ export default function RoamEditionComposer({
                             >
                               Save reference
                             </button>
-
                           </form>
-
                         )}
-
                       </div>
-
                     )
-
                   })}
 
-
                   <button
-
                     type="button"
 
                     className={`${BUTTON_CLASS} text-red-300`}
 
                     onClick={() => {
-
                       if (
                         !window.confirm(
                           'Delete this page and all of its content?',
@@ -2203,7 +2040,6 @@ export default function RoamEditionComposer({
                       ) return
 
                       void changeRevision({
-
                         action:
                           'mutate_pages',
 
@@ -2214,32 +2050,24 @@ export default function RoamEditionComposer({
                           selectedPage.id,
 
                         payload: {},
-
                       })
-
                     }}
-
                   >
                     Delete page
                   </button>
-
                 </fieldset>
-
               )}
-
 
               {/* ============================================
                   EDITORIAL REVIEW WORKFLOW
               ============================================ */}
 
               <section className="space-y-3 border-t border-slate-700 pt-4">
-
                 <h2 className="text-sm font-semibold">
                   Editorial review
                 </h2>
 
                 <button
-
                   type="button"
 
                   disabled={busy}
@@ -2247,9 +2075,7 @@ export default function RoamEditionComposer({
                   className={BUTTON_CLASS}
 
                   onClick={() => void run(async () => {
-
                     await mutate({
-
                       action:
                         'validate_readiness',
 
@@ -2258,24 +2084,18 @@ export default function RoamEditionComposer({
 
                       revisionId:
                         revision.id,
-
                     })
 
                     setNotice(
                       'Editorial structure is ready for review.',
                     )
-
                   })}
-
                 >
                   Check readiness
                 </button>
 
-
                 {revision.status === 'draft' && (
-
                   <button
-
                     type="button"
 
                     disabled={busy || !canEdit}
@@ -2283,95 +2103,233 @@ export default function RoamEditionComposer({
                     className={PRIMARY_BUTTON_CLASS}
 
                     onClick={() => void changeRevision({
-
                       action:
                         'transition_status',
 
                       statusAction:
                         'submit_for_review',
-
                     })}
-
                   >
                     Submit for review
                   </button>
-
                 )}
 
-
                 {revision.status === 'in_review' && (
-
                   <div className="flex flex-wrap gap-2">
-
                     <button
-
                       type="button"
-
                       disabled={busy}
-
                       className={BUTTON_CLASS}
-
                       onClick={() => void changeRevision({
-
                         action:
                           'transition_status',
 
                         statusAction:
                           'return_to_draft',
-
                       })}
-
                     >
                       Return to draft
                     </button>
 
                     <button
-
                       type="button"
-
                       disabled={busy}
-
                       className={PRIMARY_BUTTON_CLASS}
-
                       onClick={() => void changeRevision({
-
                         action:
                           'transition_status',
 
                         statusAction:
                           'approve',
-
                       })}
-
                     >
                       Approve revision
                     </button>
-
                   </div>
-
                 )}
 
-
                 {revision.status === 'approved' && (
-
                   <p className="text-sm text-emerald-300">
                     Revision approved.
                   </p>
-
                 )}
-
               </section>
-
             </>
-
           )}
 
+          {/* ==================================================
+              COMPOSABLE EDITIONS — PUBLICATION CONTROLS
+
+              Deliberately outside the working revision
+              conditional above.
+
+              These controls remain accessible after publication
+              clears the working revision pointer.
+
+              Publication and visibility are separate operations.
+
+              Publishing promotes an approved revision.
+
+              Unpublishing preserves the previously published
+              revision and all editorial content.
+
+              Republication restores that published revision
+              without publishing an unfinished working draft.
+          ================================================== */}
+
+          {composition && (
+            <section
+              className={[
+                'space-y-4',
+
+                revision
+                  ? 'border-t border-slate-700 pt-4'
+                  : '',
+              ].join(' ')}
+            >
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <h2 className="text-sm font-semibold">
+                  Publication
+                </h2>
+
+                <span
+                  className={[
+                    'rounded-full border px-2.5 py-1',
+                    'text-xs font-medium',
+
+                    isEditionPublic
+                      ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300'
+                      : 'border-slate-600 bg-slate-800 text-slate-300',
+                  ].join(' ')}
+                >
+                  {isEditionPublic
+                    ? 'Published'
+                    : hasPublishedRevision
+                      ? 'Unpublished'
+                      : 'Private'}
+                </span>
+              </div>
+
+              {composition.edition.status === 'archived' ? (
+                <p className="text-xs leading-5 text-slate-400">
+                  This Edition is archived. Publication
+                  changes are unavailable.
+                </p>
+              ) : (
+                <>
+                  {!hasPublishedRevision && (
+                    <p className="text-xs leading-5 text-slate-400">
+                      This Edition has not yet been published.
+                      Approve a working revision before making
+                      it publicly accessible.
+                    </p>
+                  )}
+
+                  {hasPublishedRevision &&
+                    isEditionPublic &&
+                    revision && (
+                      <p className="text-xs leading-5 text-slate-400">
+                        Your previously published revision
+                        remains live while you prepare the
+                        next version.
+                      </p>
+                    )}
+
+                  {hasPublishedRevision &&
+                    isEditionPublic &&
+                    !revision && (
+                      <p className="text-xs leading-5 text-slate-400">
+                        The published Edition is live. Start
+                        a working revision to make further
+                        editorial changes.
+                      </p>
+                    )}
+
+                  {hasPublishedRevision &&
+                    !isEditionPublic && (
+                      <p className="text-xs leading-5 text-slate-400">
+                        This Edition is not publicly accessible.
+                        Its previously published revision and
+                        editorial content remain preserved.
+                      </p>
+                    )}
+
+                  {canPublishRevision && (
+                    <button
+                      type="button"
+                      disabled={busy}
+                      className={`${PRIMARY_BUTTON_CLASS} w-full`}
+                      onClick={publishRevision}
+                    >
+                      {hasPublishedRevision
+                        ? 'Publish updated revision'
+                        : 'Publish Edition'}
+                    </button>
+                  )}
+
+                  {canManageVisibility && (
+                    <button
+                      type="button"
+                      disabled={busy}
+                      className={
+                        isEditionPublic
+                          ? `${BUTTON_CLASS} w-full text-red-300`
+                          : `${BUTTON_CLASS} w-full`
+                      }
+                      onClick={() =>
+                        setPublicationVisibility(
+                          !isEditionPublic,
+                        )
+                      }
+                    >
+                      {isEditionPublic
+                        ? 'Unpublish Edition'
+                        : 'Republish Edition'}
+                    </button>
+                  )}
+
+                  {hasPublishedRevision &&
+                    !isEditionPublic &&
+                    revision && (
+                      <p className="text-xs leading-5 text-slate-500">
+                        Republishing restores the previously
+                        published version. To publish your
+                        current changes, approve and publish
+                        the working revision instead.
+                      </p>
+                    )}
+                </>
+              )}
+
+              {isEditionPublic &&
+                hasPublishedRevision && (
+                  <Link
+                    href={`/editions/${encodeURIComponent(
+                      composition.edition.id,
+                    )}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    prefetch={false}
+                    className="
+                      inline-flex min-h-10 w-full
+                      items-center justify-center gap-2
+                      rounded-lg border border-slate-700
+                      px-3 py-2 text-sm text-slate-200
+                      transition hover:border-slate-400
+                      hover:bg-white/5
+                    "
+                  >
+                    View published Edition
+
+                    <span aria-hidden="true">
+                      ↗
+                    </span>
+                  </Link>
+                )}
+            </section>
+          )}
         </aside>
-
       </div>
-
     </section>
-
   )
-
 }

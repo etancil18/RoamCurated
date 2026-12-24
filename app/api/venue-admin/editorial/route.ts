@@ -1,4 +1,3 @@
-
 import 'server-only'
 
 import { NextResponse } from 'next/server'
@@ -58,6 +57,21 @@ export async function GET() {
     const { data, error } = await supabaseAdmin
       .from('roam_editorial_editions')
       .select(EDITION_SELECT)
+
+      // ======================================================
+      // LEGACY EDITIONS — COMPOSABLE EDITION ISOLATION
+      //
+      // Keep the existing Edition builder's library limited
+      // to legacy Editions.
+      //
+      // Composable Editions are listed independently through
+      // the Editorial Composer.
+      //
+      // Existing selection, ordering, limits, and response
+      // contracts remain unchanged.
+      // ======================================================
+
+      .eq('composition_mode', 'legacy')
       .order('updated_at', {
         ascending: false,
       })

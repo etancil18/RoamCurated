@@ -1,10 +1,13 @@
-
 import 'server-only'
 
 import { NextResponse } from 'next/server'
 
 import { requireVenueAdmin } from '@/lib/admin/requireVenueAdmin'
 import { supabaseAdmin } from '@/lib/supabase/admin'
+
+import {
+  rejectNonLegacyEditorialEdition,
+} from '@/lib/editorial/legacyEditionGuard.server'
 
 type RouteContext = {
   params: Promise<{
@@ -104,6 +107,31 @@ export async function PATCH(
         { error: 'Invalid edition ID.' },
         400,
       )
+    }
+
+    // ========================================================
+    // LEGACY EDITIONS — COMPOSABLE EDITION ISOLATION
+    //
+    // Preserve the existing Edition-level editorial status
+    // workflow exclusively for legacy Editions.
+    //
+    // Composable Editions must use their dedicated
+    // revision-aware review and approval functions.
+    //
+    // Prevent legacy status mutations from bypassing
+    // composable revision readiness and approval safeguards.
+    //
+    // Existing legacy status transitions, creator permission
+    // checks, and approval audit fields remain unchanged.
+    // ========================================================
+
+    const legacyGuardResponse =
+      await rejectNonLegacyEditorialEdition(
+        editionId,
+      )
+
+    if (legacyGuardResponse) {
+      return legacyGuardResponse
     }
 
     const body: unknown = await request

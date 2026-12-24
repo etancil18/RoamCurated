@@ -1,10 +1,13 @@
-
 import 'server-only'
 
 import { NextResponse } from 'next/server'
 
 import { requireVenueAdmin } from '@/lib/admin/requireVenueAdmin'
 import { supabaseAdmin } from '@/lib/supabase/admin'
+
+import {
+  rejectNonLegacyEditorialEdition,
+} from '@/lib/editorial/legacyEditionGuard.server'
 
 type Context = {
   params: Promise<{ editionId: string }>
@@ -220,6 +223,28 @@ export async function GET(
         { error: 'Invalid edition ID.' },
         400,
       )
+    }
+
+    // ========================================================
+    // LEGACY EDITIONS — COMPOSABLE EDITION ISOLATION
+    //
+    // Preserve the existing Instagram and TikTok export
+    // infrastructure exclusively for legacy Editions.
+    //
+    // Composable Editions must not enter the legacy
+    // venue-based export manifest generation workflow.
+    //
+    // Existing export presets, creator permissions,
+    // slide sequencing, and data contracts remain unchanged.
+    // ========================================================
+
+    const legacyGuardResponse =
+      await rejectNonLegacyEditorialEdition(
+        editionId,
+      )
+
+    if (legacyGuardResponse) {
+      return legacyGuardResponse
     }
 
     // =====================================================

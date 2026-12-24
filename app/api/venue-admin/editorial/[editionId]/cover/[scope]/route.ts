@@ -1,4 +1,3 @@
-
 import 'server-only'
 
 import { randomUUID } from 'node:crypto'
@@ -29,6 +28,10 @@ import {
   loadAdminEditionCover,
   saveEditionCoverReference,
 } from '@/lib/editorial/editionCoverAccess.server'
+
+import {
+  rejectNonLegacyEditorialEdition,
+} from '@/lib/editorial/legacyEditionGuard.server'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -313,6 +316,27 @@ export async function GET(
       }, 400)
     }
 
+    // ========================================================
+    // LEGACY EDITIONS — COMPOSABLE EDITION ISOLATION
+    //
+    // Legacy editorial covers remain managed through this
+    // endpoint exclusively for legacy Editions.
+    //
+    // Fieldwork cover configuration remains independent
+    // and is deliberately excluded from this restriction.
+    // ========================================================
+
+    if (owner.scope === 'editorial') {
+      const legacyGuardResponse =
+        await rejectNonLegacyEditorialEdition(
+          owner.editionId,
+        )
+
+      if (legacyGuardResponse) {
+        return legacyGuardResponse
+      }
+    }
+
     const cover = await loadAdminEditionCover(owner)
 
     if (!cover) {
@@ -367,6 +391,27 @@ export async function POST(
       return json({
         error: 'Invalid Edition cover destination.',
       }, 400)
+    }
+
+    // ========================================================
+    // LEGACY EDITIONS — COMPOSABLE EDITION ISOLATION
+    //
+    // Prevent legacy editorial cover uploads and replacements
+    // from bypassing composable revision media associations.
+    //
+    // Fieldwork uploads and replacements retain their
+    // existing independent authorization and lifecycle.
+    // ========================================================
+
+    if (owner.scope === 'editorial') {
+      const legacyGuardResponse =
+        await rejectNonLegacyEditorialEdition(
+          owner.editionId,
+        )
+
+      if (legacyGuardResponse) {
+        return legacyGuardResponse
+      }
     }
 
     const currentCover = await loadAdminEditionCover(owner)
@@ -632,6 +677,27 @@ export async function DELETE(
       return json({
         error: 'Invalid Edition cover destination.',
       }, 400)
+    }
+
+    // ========================================================
+    // LEGACY EDITIONS — COMPOSABLE EDITION ISOLATION
+    //
+    // Prevent composable editorial covers from entering
+    // the legacy cover removal and Storage cleanup workflow.
+    //
+    // Fieldwork cover removal remains entirely independent
+    // and retains its existing safeguards.
+    // ========================================================
+
+    if (owner.scope === 'editorial') {
+      const legacyGuardResponse =
+        await rejectNonLegacyEditorialEdition(
+          owner.editionId,
+        )
+
+      if (legacyGuardResponse) {
+        return legacyGuardResponse
+      }
     }
 
     const contentType = request.headers

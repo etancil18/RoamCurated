@@ -16,6 +16,16 @@ import {
 import RoamEditionReader from './RoamEditionReader'
 
 // ============================================================
+// COMPOSABLE EDITIONS — INDEPENDENT PUBLIC READER
+//
+// Existing legacy Editions retain their original reader.
+// Composable Editions render their published revision through
+// the dedicated composition-based reader.
+// ============================================================
+
+import RoamComposableEditionReader from './RoamComposableEditionReader'
+
+// ============================================================
 // COMMUNITY'S EDITION — PUBLIC SUMMARY
 //
 // Additive, server-only read model for an explicitly enabled
@@ -681,15 +691,32 @@ export default async function EditionReaderPage({
           </div>
 
           {/* ==================================================
-              RIGHT COLUMN — EXISTING SWIPEABLE EDITION
+              RIGHT COLUMN — PUBLIC EDITION READER
 
-              The reader is deliberately left untouched.
-              Its artwork, controls, and transitions remain
-              the primary visual experience on the page.
+              Legacy Editions retain their existing swipeable
+              reader, artwork, controls and transitions.
+
+              Composable Editions use the independent
+              revision-based reader.
+
+              The published revision ID supplies a stable
+              component identity for the current publication.
+
+              Both reader formats share the existing page
+              layout, editorial metadata, creator attribution,
+              soundtrack, analytics and community features.
               ================================================== */}
 
           <div className="min-w-0">
-            <RoamEditionReader edition={edition} />
+            {edition.composition ? (
+              <RoamComposableEditionReader
+                key={edition.composition.revisionId}
+                editionId={edition.id}
+                composition={edition.composition}
+              />
+            ) : (
+              <RoamEditionReader edition={edition} />
+            )}
           </div>
         </div>
 
@@ -785,6 +812,7 @@ export default async function EditionReaderPage({
                 true and authenticates guests before submission.
 
                 Valid authenticated answers publish immediately.
+
                 Community contributions cannot modify curated
                 Edition slides.
                 ================================================== */}

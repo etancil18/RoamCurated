@@ -1,4 +1,3 @@
-
 import 'server-only'
 
 import { NextResponse } from 'next/server'
@@ -6,6 +5,10 @@ import { NextResponse } from 'next/server'
 import { requireVenueAdmin } from '@/lib/admin/requireVenueAdmin'
 import { supabaseAdmin } from '@/lib/supabase/admin'
 import { validateEditorialDraft } from '@/lib/editorial/draftValidation'
+
+import {
+  rejectNonLegacyEditorialEdition,
+} from '@/lib/editorial/legacyEditionGuard.server'
 
 const EDITION_SELECT = `
   id,
@@ -101,6 +104,25 @@ export async function GET(
       )
     }
 
+    // ========================================================
+    // LEGACY EDITIONS — COMPOSABLE EDITION ISOLATION
+    //
+    // Preserve the existing editorial detail read model
+    // exclusively for legacy Editions.
+    //
+    // Composable Editions retrieve their working and
+    // published revisions through the Editorial Composer.
+    // ========================================================
+
+    const legacyGuardResponse =
+      await rejectNonLegacyEditorialEdition(
+        editionId,
+      )
+
+    if (legacyGuardResponse) {
+      return legacyGuardResponse
+    }
+
     const { data, error } = await supabaseAdmin
       .from('roam_editorial_editions')
       .select(EDITION_SELECT)
@@ -167,6 +189,32 @@ export async function PATCH(
         { error: 'Invalid edition ID.' },
         400,
       )
+    }
+
+    // ========================================================
+    // LEGACY EDITIONS — COMPOSABLE EDITION ISOLATION
+    //
+    // Preserve existing Edition-level draft editing
+    // exclusively for legacy Editions.
+    //
+    // Composable Editions must modify their editorial
+    // metadata through revision-aware Composer mutations.
+    //
+    // Prevent legacy updates from bypassing working
+    // revision ownership, edit-version checks, and
+    // published revision isolation.
+    //
+    // Existing draft validation and legacy editing
+    // behavior remain unchanged.
+    // ========================================================
+
+    const legacyGuardResponse =
+      await rejectNonLegacyEditorialEdition(
+        editionId,
+      )
+
+    if (legacyGuardResponse) {
+      return legacyGuardResponse
     }
 
     const body: unknown = await request

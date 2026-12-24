@@ -1,10 +1,13 @@
-
 import 'server-only'
 
 import { NextResponse } from 'next/server'
 
 import { requireVenueAdmin } from '@/lib/admin/requireVenueAdmin'
 import { supabaseAdmin } from '@/lib/supabase/admin'
+
+import {
+  rejectNonLegacyEditorialEdition,
+} from '@/lib/editorial/legacyEditionGuard.server'
 
 type Context = {
   params: Promise<{ editionId: string }>
@@ -162,6 +165,31 @@ async function getAuthorizedEdition(
     return {
       ok: false as const,
       response: json({ error: 'Invalid edition ID.' }, 400),
+    }
+  }
+
+  // ==========================================================
+  // LEGACY EDITIONS — COMPOSABLE EDITION ISOLATION
+  //
+  // Centralized protection for GET, POST, PATCH, and DELETE.
+  //
+  // Preserve the existing venue-item workflow exclusively
+  // for legacy Editions. Composable Editions manage venue
+  // references through the Editorial Composer.
+  //
+  // Existing draft authorization, venue validation,
+  // presentation fields, and item mutations remain unchanged.
+  // ==========================================================
+
+  const legacyGuardResponse =
+    await rejectNonLegacyEditorialEdition(
+      editionId,
+    )
+
+  if (legacyGuardResponse) {
+    return {
+      ok: false as const,
+      response: legacyGuardResponse,
     }
   }
 

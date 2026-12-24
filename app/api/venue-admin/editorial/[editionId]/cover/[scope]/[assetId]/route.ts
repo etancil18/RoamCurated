@@ -1,4 +1,3 @@
-
 import 'server-only'
 
 import { requireVenueAdmin } from '@/lib/admin/requireVenueAdmin'
@@ -16,6 +15,10 @@ import {
 import {
   loadAdminEditionCover,
 } from '@/lib/editorial/editionCoverAccess.server'
+
+import {
+  rejectNonLegacyEditorialEdition,
+} from '@/lib/editorial/legacyEditionGuard.server'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -77,6 +80,33 @@ export async function GET(
       !isEditionCoverUuid(assetId)
     ) {
       return emptyResponse(404)
+    }
+
+    // ========================================================
+    // LEGACY EDITIONS — COMPOSABLE EDITION ISOLATION
+    //
+    // Restrict legacy editorial cover delivery to legacy
+    // Editions. Composable editorial media is delivered
+    // through the dedicated composition media endpoints.
+    //
+    // Fieldwork photography remains independent and is
+    // deliberately excluded from this restriction.
+    //
+    // Preserve existing private response headers and
+    // empty-response conventions.
+    // ========================================================
+
+    if (scope === 'editorial') {
+      const legacyGuardResponse =
+        await rejectNonLegacyEditorialEdition(
+          editionId,
+        )
+
+      if (legacyGuardResponse) {
+        return emptyResponse(
+          legacyGuardResponse.status,
+        )
+      }
     }
 
     const owner = {
