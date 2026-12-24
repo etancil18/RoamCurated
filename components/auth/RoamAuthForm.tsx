@@ -46,7 +46,8 @@ export type RoamAuthFormProps = {
  * Sign In remains available to existing users without
  * requiring a new agreement.
  *
- * Create Account requires an affirmative legal checkbox.
+ * Create Account requires an affirmative legal checkbox
+ * when public policy links are configured.
  *
  * Policy documents open in an in-app modal and are
  * retrieved from the same-origin sanitized HTML endpoint.
@@ -89,6 +90,21 @@ const LEGAL_POLICY_PATHS: Record<
     '/community-guidelines',
   privacy: '/privacy',
 }
+
+/* =========================================================
+ * TEMPORARY LEGAL POLICY BYPASS
+ *
+ * Permits registration while public policy links are
+ * unavailable.
+ *
+ * Age confirmation remains required.
+ *
+ * Does not record or imply legal policy acceptance.
+ *
+ * Set to false once policy configuration is complete.
+ * ======================================================= */
+
+const ALLOW_TEMPORARY_LEGAL_BYPASS = true
 
 /* =========================================================
  * Invitation presentation
@@ -743,13 +759,22 @@ export default function RoamAuthForm({
      *
      * This only controls registration submission.
      * It does not persist acceptance.
+     *
+     * TEMPORARY LEGAL POLICY BYPASS:
+     *
+     * When policy links are unavailable and the bypass
+     * is enabled, require age confirmation only.
+     *
+     * Existing legal agreement requirements remain
+     * unchanged when policy links are configured.
      * =================================================== */
 
     if (
       isSignUp
     ) {
       if (
-        !legalLinksAvailable
+        !legalLinksAvailable &&
+        !ALLOW_TEMPORARY_LEGAL_BYPASS
       ) {
         setError(
           'Account registration is temporarily unavailable because Roam’s legal policy links are not configured.'
@@ -761,7 +786,9 @@ export default function RoamAuthForm({
         !legalAccepted
       ) {
         setError(
-          'Please confirm that you are at least 18 and agree to Roam’s Terms of Service and Community Guidelines.'
+          legalLinksAvailable
+            ? 'Please confirm that you are at least 18 and agree to Roam’s Terms of Service and Community Guidelines.'
+            : 'Please confirm that you are at least 18 years old.'
         )
         return
       }
@@ -919,7 +946,7 @@ export default function RoamAuthForm({
           isPrivateInvitationContinuation
             ? `Check ${normalizedEmail} to confirm your Roam account. Open the confirmation link in this browser, then continue your invitation. If your invitation session has ended, reopen the original private invitation link.`
             : isPublicInvitationContinuation
-              ? `Check ${normalizedEmail} to confirm your Roam account. Open the confirmation link in this browser, then continue your invitation. You can also reopen the original public invitation link after confirming your account.`
+              ? `Check ${normalizedEmail} to confirm your Roam account. Open the confirmation link in this browser, then continue your public invitation. You can also reopen the original public invitation link after confirming your account.`
               : `Check ${normalizedEmail} to confirm your Roam account, then return here to continue.`
 
         setSuccessMessage(
@@ -1096,6 +1123,25 @@ export default function RoamAuthForm({
     googleLoading ||
     resetLoading
 
+  /* =========================================================
+   * TEMPORARY LEGAL POLICY BYPASS
+   *
+   * Keep registration button availability consistent
+   * with the registration submission guard.
+   *
+   * Existing sign-in remains unaffected.
+   * ======================================================= */
+
+  const registrationBlocked =
+    isSignUp &&
+    (
+      !legalAccepted ||
+      (
+        !legalLinksAvailable &&
+        !ALLOW_TEMPORARY_LEGAL_BYPASS
+      )
+    )
+
   return (
     <div
       className={
@@ -1242,7 +1288,7 @@ export default function RoamAuthForm({
           />
           <path
             fill="#FBBC05"
-            d="M6.39 13.93A6.02 6.02 0 0 1 6.08 12c0-.67.12-1.32.31-1.93V7.45H3.04A10 10 0 0 0 2 12c0 1.61.38 3.14 1.04 4.55l3.35-2.62Z"
+            d="M6.39 13.93A6.02 6.02 0 0 1 6.08 12c0-.67.12-1.32.31-1.93V7.45H3.04a10 10 0 0 0 0 9.1l3.35-2.62Z"
           />
           <path
             fill="#EA4335"
@@ -1485,6 +1531,68 @@ export default function RoamAuthForm({
                   .
                 </p>
               </>
+            ) : ALLOW_TEMPORARY_LEGAL_BYPASS ? (
+              <>
+                {/* =========================================
+                    TEMPORARY LEGAL POLICY BYPASS
+
+                    Require age confirmation only.
+
+                    Do not ask users to agree to policies
+                    that are unavailable for review.
+
+                    Existing presentation styles are reused.
+                    ========================================= */}
+
+                <div className="flex items-start gap-3">
+                  <input
+                    id="roam-legal-acceptance"
+                    type="checkbox"
+                    checked={
+                      legalAccepted
+                    }
+                    onChange={(
+                      event
+                    ) =>
+                      setLegalAccepted(
+                        event.target.checked
+                      )
+                    }
+                    disabled={busy}
+                    required
+                    className={
+                      isInvitationPresentation
+                        ? invitationAuthClasses.legalCheckbox
+                        : 'mt-1 h-4 w-4 shrink-0 cursor-pointer accent-cyan-500'
+                    }
+                  />
+
+                  <label
+                    htmlFor="roam-legal-acceptance"
+                    className={
+                      isInvitationPresentation
+                        ? invitationAuthClasses.legalLabel
+                        : 'block cursor-pointer text-sm leading-6 text-zinc-700 dark:text-zinc-300'
+                    }
+                  >
+                    I confirm that I am at least 18 years old.
+                  </label>
+                </div>
+
+                <p
+                  role="status"
+                  className={
+                    isInvitationPresentation
+                      ? invitationAuthClasses.legalUnavailable
+                      : 'text-xs leading-5 text-amber-700 dark:text-amber-300'
+                  }
+                >
+                  Roam&apos;s Terms of Service, Community
+                  Guidelines, and Privacy Policy are
+                  temporarily unavailable for review.
+                  You may continue creating your account.
+                </p>
+              </>
             ) : (
               <p
                 role="alert"
@@ -1504,37 +1612,19 @@ export default function RoamAuthForm({
           type="submit"
           disabled={
             busy ||
-            (
-              isSignUp &&
-              (
-                !legalAccepted ||
-                !legalLinksAvailable
-              )
-            )
+            registrationBlocked
           }
           className={
             isInvitationPresentation
               ? `${invitationAuthClasses.submitButton} ${
                   busy ||
-                  (
-                    isSignUp &&
-                    (
-                      !legalAccepted ||
-                      !legalLinksAvailable
-                    )
-                  )
+                  registrationBlocked
                     ? invitationAuthClasses.submitDisabled
                     : invitationAuthClasses.submitEnabled
                 }`
               : `min-h-12 w-full rounded-xl px-4 py-3 text-sm font-semibold text-white shadow-lg transition-all ${
                   busy ||
-                  (
-                    isSignUp &&
-                    (
-                      !legalAccepted ||
-                      !legalLinksAvailable
-                    )
-                  )
+                  registrationBlocked
                     ? 'cursor-not-allowed bg-zinc-400 dark:bg-zinc-600'
                     : 'bg-gradient-to-r from-cyan-500 to-indigo-600 shadow-cyan-500/20 hover:-translate-y-0.5 hover:from-cyan-400 hover:to-indigo-500'
                 }`

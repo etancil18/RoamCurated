@@ -39,7 +39,7 @@ export const revalidate = 0
 export const fetchCache = 'force-no-store'
 
 export const metadata: Metadata = {
-  title: 'An invitation to Roam | Roam',
+  title: 'An invitation to curate | Roam',
 
   description:
     'An invitation to share your perspective on the city and begin shaping a Collection of your own.',

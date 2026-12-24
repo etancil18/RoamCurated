@@ -11,6 +11,21 @@ const nextConfig: NextConfig = {
   },
   outputFileTracingRoot: path.join(__dirname), // ✅ added to fix workspace root issue
 
+    // ==========================================================
+  // EDITORIAL COMPOSITION — SERVER MEDIA PROCESSING
+  // ==========================================================
+
+  serverExternalPackages: [
+    'heic-convert',
+  ],
+
+  outputFileTracingIncludes: {
+    '/api/venue-admin/editorial/*/composition/media/*': [
+      './node_modules/ffmpeg-static/ffmpeg',
+      './node_modules/@derhuerst/ffprobe-static/ffprobe',
+    ],
+  },
+  
   async headers() {
     return [
       {

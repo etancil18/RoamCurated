@@ -14,6 +14,7 @@
     "reputation:rebuild-all": "npm run reputation:rebuild-venues && npm run reputation:rebuild-creators && npm run reputation:rebuild-rankings"
   },
   "dependencies": {
+    "@derhuerst/ffprobe-static": "5.3.0",
     "@radix-ui/react-dialog": "^1.1.15",
     "@radix-ui/react-label": "^2.1.8",
     "@radix-ui/react-scroll-area": "^1.2.10",
@@ -32,6 +33,9 @@
     "cmdk": "^1.1.1",
     "date-fns": "^4.1.0",
     "dotenv": "^17.2.3",
+    "ffmpeg-static": "5.3.0",
+    "file-type": "21.3.4",
+    "heic-convert": "2.1.0",
     "html-to-image": "^1.11.13",
     "jszip": "^3.10.2",
     "leaflet": "^1.9.4",
@@ -65,6 +69,7 @@
   "devDependencies": {
     "@eslint/eslintrc": "^3",
     "@types/classnames": "^2.3.0",
+    "@types/heic-convert": "2.1.1",
     "@types/leaflet": "^1.9.21",
     "@types/leaflet-routing-machine": "^3.2.9",
     "@types/luxon": "^3.7.1",

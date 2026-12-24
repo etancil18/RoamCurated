@@ -2,6 +2,7 @@
 'use client'
 
 import { useEffect, useState } from 'react'
+import Link from 'next/link'
 import RoamEditionPlacesPanel from './RoamEditionPlacesPanel'
 import RoamEditionCreatorSourcePanel from './RoamEditionCreatorSourcePanel'
 import RoamEditionAttributionPanel from './RoamEditionAttributionPanel'
@@ -839,19 +840,35 @@ export default function RoamEditionsAdmin() {
           </p>
         </div>
 
-        <button
-          type="button"
-          onClick={startNew}
-          disabled={
-            saving ||
-            updatingStatus ||
-            updatingPalette ||
-            updatingPublication
-          }
-          className="inline-flex min-h-11 shrink-0 items-center justify-center rounded-xl bg-blue-500 px-4 text-sm font-semibold text-white transition hover:bg-blue-400 disabled:cursor-not-allowed disabled:opacity-50"
-        >
-          + New edition
-        </button>
+                {/* ==================================================
+            EDITORIAL COMPOSER — COMPOSABLE EDITIONS
+
+            Independent authoring workspace.
+            Existing editorial creation remains unchanged.
+            ================================================== */}
+
+        <div className="flex shrink-0 flex-wrap items-center gap-2">
+          <Link
+            href="/venue-admin/editorial-composer"
+            className="inline-flex min-h-11 items-center justify-center rounded-xl border border-white/20 bg-white/5 px-4 text-sm font-semibold text-white transition hover:bg-white/10"
+          >
+            Editorial Composer
+          </Link>
+
+          <button
+            type="button"
+            onClick={startNew}
+            disabled={
+              saving ||
+              updatingStatus ||
+              updatingPalette ||
+              updatingPublication
+            }
+            className="inline-flex min-h-11 shrink-0 items-center justify-center rounded-xl bg-blue-500 px-4 text-sm font-semibold text-white transition hover:bg-blue-400 disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            + New edition
+          </button>
+        </div>
       </div>
 
       {(error || notice) && (
