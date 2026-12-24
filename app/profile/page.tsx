@@ -1,4 +1,3 @@
-
 "use client"
 
 import {
@@ -17,7 +16,9 @@ import FavoritesSection from "./FavoritesSection"
 import RelayInvitationsPanel, {
   type RelayInvitation,
 } from "@/components/profile/RelayInvitationsPanel"
+
 import VisitHistorySection from "@/components/profile/VisitHistorySection"
+
 import ProfileSnapshotLibrary, {
   type ProfileSnapshot,
 } from "@/components/profile/ProfileSnapshotLibrary"
@@ -172,6 +173,23 @@ type ReputationStandingCard = {
 }
 
 /* =========================================================
+ * Profile presentation
+ *
+ * Preserve the existing dark-blue profile canvas.
+ *
+ * Creator Studio becomes a prominent entry point rather
+ * than a duplicate creator management dashboard.
+ *
+ * Existing section destinations remain unchanged.
+ * ======================================================= */
+
+const PROFILE_SECTION_CLASS =
+  "min-w-0 scroll-mt-[calc(8.5rem+env(safe-area-inset-top))]"
+
+const CREATOR_ENTRY_ACTION_CLASS =
+  "group inline-flex min-h-[50px] w-full shrink-0 items-center justify-between gap-8 rounded-full bg-[#e1bd99] px-6 py-3 text-sm font-semibold text-[#171512] transition-colors hover:bg-[#f2d7ba] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#e1bd99] sm:w-auto"
+
+/* =========================================================
  * Event safety
  * ======================================================= */
 
@@ -209,84 +227,59 @@ export default function UserProfilePage() {
   const [
     username,
     setUsername,
-  ] =
-    useState<
-      string | null
-    >(null)
+  ] = useState<string | null>(null)
 
   const [
     creatorModeEnabled,
     setCreatorModeEnabled,
-  ] =
-    useState(false)
+  ] = useState(false)
 
   const [
     creatorHeadline,
     setCreatorHeadline,
-  ] =
-    useState<
-      string | null
-    >(null)
+  ] = useState<string | null>(null)
 
   const [
     relayInvitations,
     setRelayInvitations,
-  ] =
-    useState<
-      RelayInvitation[]
-    >([])
+  ] = useState<RelayInvitation[]>([])
 
   const [
     snapshots,
     setSnapshots,
-  ] =
-    useState<
-      ProfileSnapshot[]
-    >([])
+  ] = useState<ProfileSnapshot[]>([])
 
   const [
     snapshotsLoading,
     setSnapshotsLoading,
-  ] =
-    useState(true)
+  ] = useState(true)
 
   const [
     snapshotsError,
     setSnapshotsError,
-  ] =
-    useState<
-      string | null
-    >(null)
+  ] = useState<string | null>(null)
 
   const [
     reputation,
     setReputation,
-  ] =
-    useState<
-      PublicCreatorReputationSnapshot | null
-    >(null)
+  ] = useState<
+    PublicCreatorReputationSnapshot | null
+  >(null)
 
   const [
     reputationDetails,
     setReputationDetails,
-  ] =
-    useState<
-      OwnerReputationDetail[]
-    >([])
+  ] = useState<OwnerReputationDetail[]>([])
 
   const [
     reputationLoading,
     setReputationLoading,
-  ] =
-    useState(true)
+  ] = useState(true)
 
   const [
     reputationError,
     setReputationError,
-  ] =
-    useState<
-      string | null
-    >(null)
+  ] = useState<string | null>(null)
 
   useEffect(() => {
     let cancelled =
@@ -345,9 +338,7 @@ export default function UserProfilePage() {
       ] =
         await Promise.all([
           supabase
-            .from(
-              "profiles"
-            )
+            .from("profiles")
             .select(`
               username,
               creator_mode_enabled,
@@ -360,9 +351,7 @@ export default function UserProfilePage() {
             .maybeSingle(),
 
           supabase
-            .from(
-              "flow_snapshots"
-            )
+            .from("flow_snapshots")
             .select(`
               id,
               title,
@@ -457,8 +446,7 @@ export default function UserProfilePage() {
           ) as RelayInvitationMembershipRow[]
 
         if (
-          invitationMemberships.length ===
-          0
+          invitationMemberships.length === 0
         ) {
           setRelayInvitations(
             []
@@ -468,9 +456,7 @@ export default function UserProfilePage() {
             Array.from(
               new Set(
                 invitationMemberships.map(
-                  (
-                    membership
-                  ) =>
+                  (membership) =>
                     membership.team_id
                 )
               )
@@ -546,17 +532,14 @@ export default function UserProfilePage() {
               Array.from(
                 new Set(
                   invitationTeams.map(
-                    (
-                      team
-                    ) =>
+                    (team) =>
                       team.relay_id
                   )
                 )
               )
 
             if (
-              relayIds.length ===
-              0
+              relayIds.length === 0
             ) {
               setRelayInvitations(
                 []
@@ -620,9 +603,7 @@ export default function UserProfilePage() {
                 const teamById =
                   new Map(
                     invitationTeams.map(
-                      (
-                        team
-                      ) => [
+                      (team) => [
                         team.id,
                         team,
                       ]
@@ -632,9 +613,7 @@ export default function UserProfilePage() {
                 const relayById =
                   new Map(
                     invitationRelays.map(
-                      (
-                        relay
-                      ) => [
+                      (relay) => [
                         relay.id,
                         relay,
                       ]
@@ -642,24 +621,17 @@ export default function UserProfilePage() {
                   )
 
                 const joinedCountByTeamId =
-                  new Map<
-                    string,
-                    number
-                  >()
+                  new Map<string, number>()
 
                 joinedMembers.forEach(
-                  (
-                    member
-                  ) => {
+                  (member) => {
                     joinedCountByTeamId.set(
                       member.team_id,
                       (
                         joinedCountByTeamId.get(
                           member.team_id
-                        ) ??
-                        0
-                      ) +
-                        1
+                        ) ?? 0
+                      ) + 1
                     )
                   }
                 )
@@ -723,8 +695,7 @@ export default function UserProfilePage() {
                           joinedMemberCount:
                             joinedCountByTeamId.get(
                               team.id
-                            ) ??
-                            0,
+                            ) ?? 0,
 
                           invitedAt:
                             membership.created_at,
@@ -738,8 +709,7 @@ export default function UserProfilePage() {
                 )
 
                 if (
-                  normalizedRelayInvitations.length >
-                  0
+                  normalizedRelayInvitations.length > 0
                 ) {
                   safeLogEvent(
                     "profile_relay_invitations_loaded",
@@ -768,8 +738,7 @@ export default function UserProfilePage() {
         (
           profileResult.data as
             ProfileCreatorRow | null
-        ) ??
-        null
+        ) ?? null
 
       setUsername(
         profile?.username ??
@@ -833,7 +802,7 @@ export default function UserProfilePage() {
           setReputation(
             reputationPayload
               .reputation ??
-            null
+              null
           )
 
           setReputationDetails(
@@ -863,7 +832,7 @@ export default function UserProfilePage() {
               reputation_found:
                 reputationPayload
                   .found ===
-                true,
+                  true,
 
               reputation_policy_version:
                 reputationPayload
@@ -873,14 +842,12 @@ export default function UserProfilePage() {
                 reputationPayload
                   .reputation
                   ?.categories
-                  ?.length ??
-                0,
+                  ?.length ?? 0,
 
               reputation_detail_count:
                 reputationPayload
                   .details
-                  ?.length ??
-                0,
+                  ?.length ?? 0,
             }
           )
         } catch (error) {
@@ -962,13 +929,10 @@ export default function UserProfilePage() {
           public_snapshot_count:
             normalizedSnapshots
               .filter(
-                (
-                  snapshot
-                ) =>
+                (snapshot) =>
                   snapshot.visibility ===
                   "public"
-              )
-              .length,
+              ).length,
         }
       )
     }
@@ -1002,18 +966,17 @@ export default function UserProfilePage() {
     if (
       result.error
     ) {
-      const details =
-        [
-          result.error.message,
-          result.error.code
-            ? `code=${result.error.code}`
-            : null,
-          result.error.details
-            ? `details=${result.error.details}`
-            : null,
-        ]
-          .filter(Boolean)
-          .join(" | ")
+      const details = [
+        result.error.message,
+        result.error.code
+          ? `code=${result.error.code}`
+          : null,
+        result.error.details
+          ? `details=${result.error.details}`
+          : null,
+      ]
+        .filter(Boolean)
+        .join(" | ")
 
       throw new Error(
         `[profile/page] join_roam_relay_team failed: ${details}`
@@ -1021,13 +984,9 @@ export default function UserProfilePage() {
     }
 
     setRelayInvitations(
-      (
-        currentInvitations
-      ) =>
+      (currentInvitations) =>
         currentInvitations.filter(
-          (
-            invitation
-          ) =>
+          (invitation) =>
             invitation.teamId !==
             teamId
         )
@@ -1067,18 +1026,17 @@ export default function UserProfilePage() {
     if (
       result.error
     ) {
-      const details =
-        [
-          result.error.message,
-          result.error.code
-            ? `code=${result.error.code}`
-            : null,
-          result.error.details
-            ? `details=${result.error.details}`
-            : null,
-        ]
-          .filter(Boolean)
-          .join(" | ")
+      const details = [
+        result.error.message,
+        result.error.code
+          ? `code=${result.error.code}`
+          : null,
+        result.error.details
+          ? `details=${result.error.details}`
+          : null,
+      ]
+        .filter(Boolean)
+        .join(" | ")
 
       throw new Error(
         `[profile/page] decline_roam_relay_team_invitation failed: ${details}`
@@ -1086,13 +1044,9 @@ export default function UserProfilePage() {
     }
 
     setRelayInvitations(
-      (
-        currentInvitations
-      ) =>
+      (currentInvitations) =>
         currentInvitations.filter(
-          (
-            invitation
-          ) =>
+          (invitation) =>
             invitation.teamId !==
             teamId
         )
@@ -1111,8 +1065,24 @@ export default function UserProfilePage() {
     }
   }
 
+  /*
+   * Navigation follows the revised document order.
+   *
+   * Creator Studio is positioned before the longer
+   * Passport and activity history sections.
+   *
+   * Existing anchor destinations remain unchanged.
+   */
+
   const navigationItems:
     ProfileNavigationItem[] = [
+      {
+        id:
+          "creator",
+
+        label:
+          "Creator Studio",
+      },
       {
         id:
           "passport",
@@ -1126,13 +1096,6 @@ export default function UserProfilePage() {
 
         label:
           "History",
-      },
-      {
-        id:
-          "creator",
-
-        label:
-          "Creator Studio",
       },
       {
         id:
@@ -1152,6 +1115,8 @@ export default function UserProfilePage() {
 
   return (
     <div className="min-h-screen w-full overflow-x-clip bg-[#070809] text-white">
+      {/* Existing dark-blue ambient background preserved. */}
+
       <div className="pointer-events-none fixed inset-0 z-0 overflow-hidden">
         <div className="absolute left-[-24%] top-[-12%] h-[28rem] w-[28rem] rounded-full bg-cyan-400/[0.065] blur-[120px] sm:left-[-10%]" />
 
@@ -1169,8 +1134,7 @@ export default function UserProfilePage() {
           }
         />
 
-        {relayInvitations.length >
-        0 ? (
+        {relayInvitations.length > 0 ? (
           <div className="mt-4">
             <RelayInvitationsPanel
               invitations={
@@ -1186,19 +1150,57 @@ export default function UserProfilePage() {
           </div>
         ) : null}
 
-        <div className="mt-5 sm:mt-6">
-          <ProfileNavigation
-            items={
-              navigationItems
-            }
-          />
-        </div>
+        {/*
+         * Navigation remains sticky across the complete
+         * page rather than being restricted by a short
+         * parent wrapper.
+         */}
 
-        <div className="mt-8 space-y-14 sm:mt-10 sm:space-y-18">
+        <ProfileNavigation
+          items={
+            navigationItems
+          }
+        />
+
+        <div className="mt-5 space-y-10 sm:mt-7 sm:space-y-14">
+
+          {/* =============================================
+           * Creator Studio
+           *
+           * Primary gateway to the dedicated creator
+           * workspace.
+           *
+           * No duplicate Collection management controls.
+           * =========================================== */}
+
+          <section
+            id="creator"
+            aria-labelledby="profile-creator-title"
+            className={
+              PROFILE_SECTION_CLASS
+            }
+          >
+            <CreatorModeEntryCard
+              enabled={
+                creatorModeEnabled
+              }
+              headline={
+                creatorHeadline
+              }
+              username={
+                username
+              }
+            />
+          </section>
+
+          {/* Passport */}
+
           <section
             id="passport"
             aria-labelledby="profile-passport-title"
-            className="scroll-mt-32"
+            className={
+              PROFILE_SECTION_CLASS
+            }
           >
             <ProfileSectionHeading
               id="profile-passport-title"
@@ -1206,15 +1208,14 @@ export default function UserProfilePage() {
               title="Your Passport"
             />
 
-            <div className="mt-5 w-full min-w-0 space-y-4">
+            <div className="mt-4 w-full min-w-0 space-y-4 sm:mt-5">
               <RoamPassport />
 
               {reputationLoading ? (
                 <ReputationSkeleton />
               ) : reputationError &&
                 !reputation &&
-                reputationDetails.length ===
-                  0 ? (
+                reputationDetails.length === 0 ? (
                 <ReputationError
                   message={
                     reputationError
@@ -1236,10 +1237,14 @@ export default function UserProfilePage() {
             </div>
           </section>
 
+          {/* Activity history */}
+
           <section
             id="activity"
             aria-labelledby="profile-activity-title"
-            className="scroll-mt-32"
+            className={
+              PROFILE_SECTION_CLASS
+            }
           >
             <ProfileSectionHeading
               id="profile-activity-title"
@@ -1247,7 +1252,7 @@ export default function UserProfilePage() {
               title="Where you've been"
             />
 
-            <div className="mt-5 space-y-3">
+            <div className="mt-4 space-y-3 sm:mt-5">
               <ProfilePanel
                 eyebrow="Explored"
                 title="Places you've experienced"
@@ -1259,8 +1264,7 @@ export default function UserProfilePage() {
                 eyebrow="Memories"
                 title="Flow snapshots"
                 defaultOpen={
-                  snapshots.length >
-                  0
+                  snapshots.length > 0
                 }
               >
                 {snapshotsLoading ? (
@@ -1289,45 +1293,14 @@ export default function UserProfilePage() {
             </div>
           </section>
 
-          <section
-            id="creator"
-            aria-labelledby="profile-creator-title"
-            className="scroll-mt-32"
-          >
-            <ProfileSectionHeading
-              id="profile-creator-title"
-              eyebrow="Creator Studio"
-              title="Share what you know"
-            />
-
-            <div className="mt-5">
-              <ProfilePanel
-                eyebrow="Creator"
-                title={
-                  creatorModeEnabled
-                    ? "Your creator profile is live"
-                    : "Build your public point of view"
-                }
-              >
-                <CreatorModeEntryCard
-                  enabled={
-                    creatorModeEnabled
-                  }
-                  headline={
-                    creatorHeadline
-                  }
-                  username={
-                    username
-                  }
-                />
-              </ProfilePanel>
-            </div>
-          </section>
+          {/* Saved library */}
 
           <section
             id="saved"
             aria-labelledby="profile-saved-title"
-            className="scroll-mt-32"
+            className={
+              PROFILE_SECTION_CLASS
+            }
           >
             <ProfileSectionHeading
               id="profile-saved-title"
@@ -1335,7 +1308,7 @@ export default function UserProfilePage() {
               title="Saved for later"
             />
 
-            <div className="mt-5 grid min-w-0 gap-4 lg:grid-cols-2 lg:items-start">
+            <div className="mt-4 grid min-w-0 gap-4 sm:mt-5 lg:grid-cols-2 lg:items-start">
               <ProfilePanel
                 eyebrow="Guides"
                 title="Saved guides"
@@ -1352,10 +1325,14 @@ export default function UserProfilePage() {
             </div>
           </section>
 
+          {/* Profile settings */}
+
           <section
             id="settings"
             aria-labelledby="profile-settings-title"
-            className="scroll-mt-32"
+            className={
+              PROFILE_SECTION_CLASS
+            }
           >
             <ProfileSectionHeading
               id="profile-settings-title"
@@ -1363,7 +1340,7 @@ export default function UserProfilePage() {
               title="Profile & settings"
             />
 
-            <div className="mt-5 space-y-3">
+            <div className="mt-4 space-y-3 sm:mt-5">
               <ProfileDisclosure
                 eyebrow="Profile"
                 title="Edit your details"
@@ -1427,8 +1404,10 @@ function ProfileLegalLinks() {
 
       if (
         parsed.protocol === "https:" ||
-        (process.env.NODE_ENV !== "production" &&
-          parsed.protocol === "http:")
+        (
+          process.env.NODE_ENV !== "production" &&
+          parsed.protocol === "http:"
+        )
       ) {
         websiteUrl = parsed
       }
@@ -1515,6 +1494,9 @@ function ProfileLegalLinks() {
 
 /* =========================================================
  * Page structure
+ *
+ * Refined visual hierarchy, mobile spacing and navigation
+ * without altering account or public profile behavior.
  * ======================================================= */
 
 function ProfileHeader({
@@ -1524,28 +1506,30 @@ function ProfileHeader({
     string | null
 }) {
   return (
-    <header className="relative min-w-0 overflow-hidden rounded-[1.75rem] bg-gradient-to-br from-white/[0.06] via-white/[0.025] to-transparent px-5 py-6 shadow-[0_24px_80px_rgba(0,0,0,0.24)] ring-1 ring-white/[0.065] sm:px-7 sm:py-7">
-      <div className="pointer-events-none absolute right-[-4rem] top-[-6rem] h-56 w-56 rounded-full bg-cyan-400/[0.07] blur-3xl" />
+    <header className="relative min-w-0 overflow-hidden rounded-[1.75rem] bg-gradient-to-br from-white/[0.06] via-white/[0.025] to-transparent px-5 py-6 ring-1 ring-white/[0.065] sm:px-7 sm:py-7">
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute right-[-4rem] top-[-6rem] h-56 w-56 rounded-full bg-cyan-400/[0.07] blur-3xl"
+      />
 
-      <div className="pointer-events-none absolute bottom-[-7rem] left-[28%] h-64 w-64 rounded-full bg-indigo-500/[0.055] blur-3xl" />
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute bottom-[-7rem] left-[28%] h-64 w-64 rounded-full bg-indigo-500/[0.055] blur-3xl"
+      />
 
       <div className="relative z-10 flex min-w-0 flex-col gap-5 sm:flex-row sm:items-end sm:justify-between">
         <div className="min-w-0">
-          <div className="inline-flex items-center gap-2">
-            <span className="h-1.5 w-1.5 rounded-full bg-cyan-300 shadow-[0_0_12px_rgba(103,232,249,0.7)]" />
+          <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-cyan-200">
+            My Roam
+          </p>
 
-            <p className="text-[10px] font-black uppercase tracking-[0.22em] text-cyan-200">
-              My Roam
-            </p>
-          </div>
-
-          <h1 className="mt-4 max-w-3xl text-[2rem] font-black leading-[0.98] tracking-[-0.045em] text-white sm:text-[2.65rem]">
+          <h1 className="mt-3 max-w-3xl font-serif text-[clamp(2.15rem,5vw,3.5rem)] font-normal leading-[1.05] tracking-[-0.045em] text-white">
             Your city,
             according to you.
           </h1>
 
           {username ? (
-            <p className="mt-3 text-xs font-semibold text-zinc-600">
+            <p className="mt-3 break-words text-sm font-medium text-zinc-400">
               @{username}
             </p>
           ) : null}
@@ -1562,13 +1546,13 @@ function ProfileHeader({
                 }
               )
             }
-            className="group inline-flex min-h-11 w-full shrink-0 items-center justify-center rounded-full bg-white px-5 py-2.5 text-sm font-black text-black transition hover:bg-cyan-200 sm:w-auto"
+            className="group inline-flex min-h-11 w-full shrink-0 items-center justify-center gap-2 rounded-full border border-white/15 bg-white/[0.04] px-5 py-2.5 text-sm font-medium text-white transition-colors hover:bg-white/[0.08] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-cyan-300 sm:w-auto"
           >
             View public profile
 
             <span
               aria-hidden="true"
-              className="ml-2 transition-transform group-hover:translate-x-0.5"
+              className="transition-transform group-hover:translate-x-0.5 motion-reduce:transition-none"
             >
               ↗
             </span>
@@ -1594,19 +1578,23 @@ function ProfileNavigation({
   return (
     <nav
       aria-label="Profile sections"
-      className="sticky top-[calc(4rem+env(safe-area-inset-top)+0.5rem)] z-30 -mx-4 bg-[#070809]/90 px-4 py-2 backdrop-blur-2xl sm:mx-0 sm:rounded-full sm:bg-black/55 sm:px-2 sm:ring-1 sm:ring-white/[0.07]"
+      className="sticky top-[calc(4rem+env(safe-area-inset-top)+0.5rem)] z-30 -mx-4 mt-4 border-y border-white/[0.06] bg-[#070809]/95 px-4 py-1.5 backdrop-blur-2xl sm:mx-0 sm:mt-5 sm:rounded-full sm:border sm:px-2"
     >
-      <div className="flex min-w-0 gap-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+      <div className="flex min-w-0 items-center gap-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         {items.map(
-          (
-            item
-          ) => (
+          (item) => (
             <a
               key={
                 item.id
               }
               href={`#${item.id}`}
-              className="inline-flex min-h-9 shrink-0 items-center justify-center rounded-full px-3.5 py-2 text-xs font-bold text-zinc-500 transition hover:bg-white/[0.07] hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+              className={[
+                "inline-flex min-h-11 shrink-0 items-center justify-center rounded-full px-4 py-2 text-xs font-medium transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-cyan-300 sm:text-sm",
+
+                item.id === "creator"
+                  ? "bg-[#d2ab86]/10 text-[#e1bd99] hover:bg-[#d2ab86]/15"
+                  : "text-zinc-400 hover:bg-white/[0.07] hover:text-white",
+              ].join(" ")}
             >
               {item.label}
             </a>
@@ -1633,17 +1621,13 @@ function ProfileSectionHeading({
 }) {
   return (
     <div className="min-w-0">
-      <div className="flex items-center gap-2">
-        <span className="h-px w-4 bg-cyan-300/60" />
-
-        <p className="text-[10px] font-black uppercase tracking-[0.2em] text-cyan-300/90">
-          {eyebrow}
-        </p>
-      </div>
+      <p className="text-[10px] font-semibold uppercase tracking-[0.17em] text-cyan-300/80">
+        {eyebrow}
+      </p>
 
       <h2
         id={id}
-        className="mt-2.5 max-w-3xl text-2xl font-black tracking-[-0.03em] text-white sm:text-[1.85rem]"
+        className="mt-2 max-w-3xl text-2xl font-semibold tracking-[-0.035em] text-white sm:text-[1.85rem]"
       >
         {title}
       </h2>
@@ -1676,9 +1660,7 @@ function OwnerReputationPanel({
 
   const earnedStandings =
     standings.filter(
-      (
-        standing
-      ) =>
+      (standing) =>
         standing
           .reputationLevel !==
         "unranked"
@@ -1686,8 +1668,7 @@ function OwnerReputationPanel({
 
   const visibleStandings =
     (
-      earnedStandings.length >
-      0
+      earnedStandings.length > 0
         ? earnedStandings
         : standings
     ).slice(
@@ -1699,11 +1680,10 @@ function OwnerReputationPanel({
     Math.max(
       0,
       (
-        earnedStandings.length >
-        0
-          ? earnedStandings
-          : standings
-      ).length -
+        earnedStandings.length > 0
+          ? earnedStandings.length
+          : standings.length
+      ) -
         visibleStandings.length
     )
 
@@ -1712,8 +1692,7 @@ function OwnerReputationPanel({
       reputation
         ?.headline
     ) ||
-    details.length >
-    0
+    details.length > 0
 
   if (
     !hasReputation &&
@@ -1731,9 +1710,12 @@ function OwnerReputationPanel({
 
       <div className="relative z-10 flex min-w-0 flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
         <div className="min-w-0">
-          <p className="text-[10px] font-black uppercase tracking-[0.2em] text-zinc-600">
+          <h3
+            id="category-standing-title"
+            className="text-xs font-medium text-zinc-400"
+          >
             Your strongest lanes
-          </p>
+          </h3>
         </div>
 
         {reputation
@@ -1747,14 +1729,11 @@ function OwnerReputationPanel({
         ) : null}
       </div>
 
-      {visibleStandings.length >
-      0 ? (
+      {visibleStandings.length > 0 ? (
         <>
           <div className="relative z-10 mt-4 grid min-w-0 gap-3 sm:grid-cols-2 lg:grid-cols-3">
             {visibleStandings.map(
-              (
-                standing
-              ) => {
+              (standing) => {
                 const display =
                   buildStandingDisplay(
                     standing
@@ -1783,7 +1762,7 @@ function OwnerReputationPanel({
                         </p>
                       </div>
 
-                      <span className="shrink-0 rounded-full bg-white/[0.05] px-2.5 py-1 text-[10px] font-bold text-zinc-400 ring-1 ring-white/[0.06]">
+                      <span className="shrink-0 rounded-full bg-white/[0.05] px-2.5 py-1.5 text-[10px] font-bold text-zinc-400 ring-1 ring-white/[0.06]">
                         {formatDisplayLabel(
                           standing
                             .reputationLevel
@@ -1796,12 +1775,10 @@ function OwnerReputationPanel({
                         "mt-4 rounded-[1.1rem] px-3.5 py-3.5",
 
                         display.tone ===
-                        "active"
+                          "active"
                           ? "bg-cyan-300/[0.07] ring-1 ring-cyan-300/15"
                           : "bg-white/[0.02] ring-1 ring-white/[0.05]",
-                      ].join(
-                        " "
-                      )}
+                      ].join(" ")}
                     >
                       <p className="text-[9px] font-black uppercase tracking-[0.16em] text-zinc-600">
                         Your standing
@@ -1812,12 +1789,10 @@ function OwnerReputationPanel({
                           "mt-1 break-words text-xl font-black tracking-[-0.035em]",
 
                           display.tone ===
-                          "active"
+                            "active"
                             ? "text-cyan-200"
                             : "text-zinc-300",
-                        ].join(
-                          " "
-                        )}
+                        ].join(" ")}
                       >
                         {
                           display.primary
@@ -1841,27 +1816,23 @@ function OwnerReputationPanel({
                         verified{" "}
                         {standing
                           .verifiedVenueCount ===
-                        1
+                          1
                           ? "place"
                           : "places"}
                       </span>
 
-                      {standing.rank !==
-                        null &&
+                      {standing.rank !== null &&
                       standing
-                        .eligibleCreatorCount >
-                        0 ? (
+                        .eligibleCreatorCount > 0 ? (
                         <span className="shrink-0">
                           #
                           {standing.rank.toLocaleString(
                             "en-US"
                           )}{" "}
                           of{" "}
-                          {standing
-                            .eligibleCreatorCount
-                            .toLocaleString(
-                              "en-US"
-                            )}
+                          {standing.eligibleCreatorCount.toLocaleString(
+                            "en-US"
+                          )}
                         </span>
                       ) : null}
                     </div>
@@ -1871,8 +1842,7 @@ function OwnerReputationPanel({
             )}
           </div>
 
-          {hiddenStandingCount >
-          0 ? (
+          {hiddenStandingCount > 0 ? (
             <p className="relative z-10 mt-3 text-xs leading-5 text-zinc-600">
               Showing your strongest{" "}
               {visibleStandings.length.toLocaleString(
@@ -1926,14 +1896,8 @@ function ReputationSkeleton() {
         <div className="mt-2 h-4 w-96 max-w-full rounded bg-white/[0.045]" />
 
         <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          {[
-            0,
-            1,
-            2,
-          ].map(
-            (
-              item
-            ) => (
+          {[0, 1, 2].map(
+            (item) => (
               <div
                 key={
                   item
@@ -1980,16 +1944,13 @@ function buildReputationStandings(
     OwnerReputationDetail[]
 ): ReputationStandingCard[] {
   const latestPolicyVersion =
-    details.reduce<
-      number | null
-    >(
+    details.reduce<number | null>(
       (
         latest,
         detail
       ) => {
         if (
-          latest ===
-            null ||
+          latest === null ||
           detail
             .policyVersion >
             latest
@@ -2004,16 +1965,13 @@ function buildReputationStandings(
     )
 
   const source =
-    latestPolicyVersion ===
-    null
+    latestPolicyVersion === null
       ? details
       : details.filter(
-          (
-            detail
-          ) =>
+          (detail) =>
             detail
               .policyVersion ===
-            latestPolicyVersion
+              latestPolicyVersion
         )
 
   const standings =
@@ -2027,9 +1985,7 @@ function buildReputationStandings(
           detail.scope,
           detail.cityKey ??
             "global",
-        ].join(
-          ":"
-        ),
+        ].join(":"),
 
         categoryId:
           detail
@@ -2045,8 +2001,7 @@ function buildReputationStandings(
           detail.scope,
 
         cityKey:
-          detail
-            .cityKey,
+          detail.cityKey,
 
         reputationLevel:
           detail
@@ -2112,10 +2067,8 @@ function compareReputationStandings(
   }
 
   if (
-    first.topPercent !==
-      null &&
-    second.topPercent !==
-      null &&
+    first.topPercent !== null &&
+    second.topPercent !== null &&
     first.topPercent !==
       second.topPercent
   ) {
@@ -2126,16 +2079,12 @@ function compareReputationStandings(
   }
 
   const firstHasRank =
-    first.rank !==
-      null &&
-    first.eligibleCreatorCount >
-      0
+    first.rank !== null &&
+    first.eligibleCreatorCount > 0
 
   const secondHasRank =
-    second.rank !==
-      null &&
-    second.eligibleCreatorCount >
-      0
+    second.rank !== null &&
+    second.eligibleCreatorCount > 0
 
   if (
     firstHasRank !==
@@ -2157,23 +2106,18 @@ function compareReputationStandings(
     )
 
   if (
-    levelDifference !==
-    0
+    levelDifference !== 0
   ) {
     return levelDifference
   }
 
   if (
-    first
-      .verifiedVenueCount !==
-    second
-      .verifiedVenueCount
+    first.verifiedVenueCount !==
+    second.verifiedVenueCount
   ) {
     return (
-      second
-        .verifiedVenueCount -
-      first
-        .verifiedVenueCount
+      second.verifiedVenueCount -
+      first.verifiedVenueCount
     )
   }
 
@@ -2211,7 +2155,8 @@ function buildStandingDisplay(
     string
 
   tone:
-    "active" | "building"
+    | "active"
+    | "building"
 } {
   if (
     standing.topPercent !==
@@ -2237,11 +2182,9 @@ function buildStandingDisplay(
   }
 
   if (
-    standing.rank !==
-      null &&
+    standing.rank !== null &&
     standing
-      .eligibleCreatorCount >
-      1
+      .eligibleCreatorCount > 1
   ) {
     const calculatedTopPercent =
       Math.min(
@@ -2252,8 +2195,7 @@ function buildStandingDisplay(
             standing.rank /
             standing
               .eligibleCreatorCount
-          ) *
-            100
+          ) * 100
         )
       )
 
@@ -2286,7 +2228,7 @@ function buildStandingDisplay(
         "Your comparison is available, but the wider percentile is still developing.",
 
       tone:
-        "active",
+        "building",
     }
   }
 
@@ -2296,14 +2238,12 @@ function buildStandingDisplay(
 
     secondary:
       standing
-        .eligibleCreatorCount >
-      0
+        .eligibleCreatorCount > 0
         ? `${standing.eligibleCreatorCount.toLocaleString(
             "en-US"
           )} eligible ${
             standing
-              .eligibleCreatorCount ===
-            1
+              .eligibleCreatorCount === 1
               ? "creator is"
               : "creators are"
           } currently available for comparison.`
@@ -2369,7 +2309,16 @@ function getReputationLevelRank(
 }
 
 /* =========================================================
- * Creator Mode
+ * Creator Studio
+ *
+ * A unified entry point for active creators and prospective
+ * tastemakers.
+ *
+ * Creator profile management and Collection management
+ * live within the dedicated Creator Studio destination.
+ *
+ * Existing standalone venue suggestion eligibility and
+ * submission behavior remain unchanged.
  * ======================================================= */
 
 function CreatorModeEntryCard({
@@ -2386,19 +2335,12 @@ function CreatorModeEntryCard({
   username:
     string | null
 }) {
-  const publicProfileHref =
-    username
-      ? CREATOR_ROUTES
-          .publicProfile(
-            username
-          )
-      : null
-
   /*
    * Standalone suggestion eligibility is determined
    * by the existing server-side creator readiness
    * authority, not Creator Mode alone.
    */
+
   const [
     canSuggestStandalone,
     setCanSuggestStandalone,
@@ -2474,111 +2416,95 @@ function CreatorModeEntryCard({
 
   return (
     <div className="w-full min-w-0 space-y-3">
-      <div
-        className={[
-          "relative w-full min-w-0 overflow-hidden rounded-[1.35rem] p-4 ring-1 sm:p-5",
+      <div className="relative min-w-0 overflow-hidden rounded-[1.75rem] border border-[#d2ab86]/20 bg-[#111923] px-5 py-6 sm:rounded-[2rem] sm:px-8 sm:py-9">
 
-          enabled
-            ? "bg-emerald-400/[0.05] ring-emerald-300/15"
-            : "bg-black/20 ring-white/[0.055]",
-        ].join(
-          " "
-        )}
-      >
-        {enabled ? (
-          <div className="pointer-events-none absolute right-[-4rem] top-[-5rem] h-40 w-40 rounded-full bg-emerald-400/[0.07] blur-3xl" />
-        ) : null}
+        {/* Restrained accent while preserving the navy canvas. */}
 
-        <div className="relative z-10 flex min-w-0 items-start justify-between gap-3">
-          <div className="min-w-0">
-            <div
-              className={[
-                "inline-flex items-center gap-2 rounded-full px-2.5 py-1 text-[10px] font-black uppercase tracking-[0.14em] ring-1",
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 bg-gradient-to-br from-[#d2ab86]/[0.065] via-transparent to-indigo-400/[0.025]"
+        />
 
-                enabled
-                  ? "bg-emerald-400/10 text-emerald-300 ring-emerald-300/20"
-                  : "bg-white/[0.04] text-zinc-500 ring-white/[0.07]",
-              ].join(
-                " "
-              )}
-            >
-              <span
-                aria-hidden="true"
-                className={[
-                  "h-2 w-2 rounded-full",
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute right-[-7rem] top-[-10rem] h-80 w-80 rounded-full bg-[#d2ab86]/[0.045] blur-[90px]"
+        />
 
-                  enabled
-                    ? "bg-emerald-400 shadow-[0_0_10px_rgba(52,211,153,0.75)]"
-                    : "bg-zinc-700",
-                ].join(
-                  " "
-                )}
-              />
+        <div className="relative min-w-0">
+          <div className="flex min-w-0 flex-wrap items-center justify-between gap-3">
+            <p className="text-[11px] font-semibold uppercase tracking-[0.17em] text-[#d2ab86]">
+              Creator Studio
+            </p>
 
-              {enabled
-                ? "Live"
-                : "Not active"}
+            {enabled ? (
+              <span className="inline-flex shrink-0 items-center gap-1.5 text-xs font-medium text-zinc-400">
+                <span
+                  aria-hidden="true"
+                  className="h-1.5 w-1.5 rounded-full bg-emerald-400"
+                />
+
+                Active
+              </span>
+            ) : null}
+          </div>
+
+          <div className="mt-4 flex min-w-0 flex-col gap-6 sm:mt-5 lg:flex-row lg:items-end lg:justify-between lg:gap-10">
+            <div className="min-w-0">
+              <h2
+                id="profile-creator-title"
+                className="max-w-[680px] font-serif text-[clamp(2.15rem,5vw,3.75rem)] font-normal leading-[1.08] tracking-[-0.045em] text-[#f5f3ef]"
+              >
+                Share what you know.
+              </h2>
+
+              <p className="mt-3 max-w-[500px] break-words text-sm leading-7 text-[#bfc3ca] sm:text-base">
+                {enabled
+                  ? headline ??
+                    "Keep curating the places you love and sharing your city with others."
+                  : "The places you love. The spots you're always putting people onto. Give them a home on Roam."}
+              </p>
             </div>
 
-            <p className="mt-3 break-words text-lg font-black tracking-tight text-white">
-              {headline ??
-                (
-                  enabled
-                    ? "Your point of view is out in the world"
-                    : "Turn your city knowledge into something people can follow"
-                )}
-            </p>
+            <Link
+              href={
+                CREATOR_ROUTES.settings
+              }
+              onClick={() =>
+                safeLogEvent(
+                  "profile_creator_settings_clicked",
+                  {
+                    creator_mode_enabled:
+                      enabled,
+                  }
+                )
+              }
+              className={
+                CREATOR_ENTRY_ACTION_CLASS
+              }
+            >
+              <span>
+                {enabled
+                  ? "Open Creator Studio"
+                  : "Start curating"}
+              </span>
 
-            <p className="mt-1.5 text-sm leading-6 text-zinc-500">
-              {enabled
-                ? "Manage your public profile, collections, recommendations, collaborations, and reputation."
-                : "Creator Mode turns what you already know into a public perspective. Nothing becomes public until you decide it should."}
-            </p>
+              <span
+                aria-hidden="true"
+                className="shrink-0 text-lg font-normal leading-none transition-transform motion-safe:group-hover:translate-x-1"
+              >
+                →
+              </span>
+            </Link>
           </div>
         </div>
       </div>
 
-      <div className="grid min-w-0 gap-2 sm:grid-cols-2">
-        <Link
-          href={
-            CREATOR_ROUTES
-              .settings
-          }
-          onClick={() =>
-            safeLogEvent(
-              "profile_creator_settings_clicked",
-              {
-                creator_mode_enabled:
-                  enabled,
-              }
-            )
-          }
-          className="inline-flex min-h-11 min-w-0 items-center justify-center rounded-full bg-white px-4 py-2.5 text-center text-sm font-black text-black transition hover:bg-cyan-200"
-        >
-          {enabled
-            ? "Manage creator profile"
-            : "Build creator profile"}
-        </Link>
-
-        <Link
-          href={
-            CREATOR_ROUTES
-              .collections
-          }
-          onClick={() =>
-            safeLogEvent(
-              "profile_creator_collections_clicked",
-              {
-                creator_mode_enabled:
-                  enabled,
-              }
-            )
-          }
-          className="inline-flex min-h-11 min-w-0 items-center justify-center rounded-full bg-indigo-400/10 px-4 py-2.5 text-center text-sm font-bold text-indigo-200 ring-1 ring-indigo-300/15 transition hover:bg-indigo-400/15 hover:text-white"
-        >
-          Your collections
-        </Link>
-      </div>
+      {/*
+       * Preserve independent venue suggestion functionality.
+       *
+       * This is not part of Creator Studio navigation
+       * and remains governed by existing eligibility.
+       */}
 
       {canSuggestStandalone ? (
         <SuggestMissingPlaceForm
@@ -2609,8 +2535,7 @@ function SavedLibraryShell() {
   const [
     expanded,
     setExpanded,
-  ] =
-    useState(false)
+  ] = useState(false)
 
   return (
     <div className="w-full min-w-0 space-y-3">
@@ -2621,9 +2546,7 @@ function SavedLibraryShell() {
           expanded
             ? "max-h-none"
             : "max-h-[380px]",
-        ].join(
-          " "
-        )}
+        ].join(" ")}
       >
         <div
           className={[
@@ -2637,7 +2560,7 @@ function SavedLibraryShell() {
 
             "[&_li]:!min-w-0 [&_li]:!rounded-[1.25rem] [&_li]:!border-transparent [&_li]:!bg-white/[0.04] [&_li]:!p-3 [&_li]:!shadow-none [&_li]:!ring-1 [&_li]:!ring-white/[0.055]",
 
-            "[&_h3]:!text-sm [&_h3]:!font-bold [&_h3]:text-white",
+            "[&_h3]:!text-sm [&_h3]:!font-bold [&_h3]:!text-white",
 
             "[&_p]:!text-xs [&_p]:!text-zinc-500",
 
@@ -2656,9 +2579,7 @@ function SavedLibraryShell() {
             "[&_.bg-white]:!bg-white/[0.04]",
 
             "[&_.border-gray-200]:!border-transparent",
-          ].join(
-            " "
-          )}
+          ].join(" ")}
         >
           <FavoritesSection />
         </div>
@@ -2672,9 +2593,7 @@ function SavedLibraryShell() {
         type="button"
         onClick={() =>
           setExpanded(
-            (
-              value
-            ) =>
+            (value) =>
               !value
           )
         }
@@ -2709,14 +2628,8 @@ function SnapshotLibrarySkeleton() {
         <div className="mt-2 h-4 w-72 max-w-full rounded bg-white/[0.04]" />
 
         <div className="mt-4 grid min-w-0 grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {[
-            0,
-            1,
-            2,
-          ].map(
-            (
-              item
-            ) => (
+          {[0, 1, 2].map(
+            (item) => (
               <div
                 key={
                   item
@@ -2766,6 +2679,11 @@ function SnapshotLibraryError({
 
 /* =========================================================
  * Shared panels
+ *
+ * Simplified typography and consistent surface spacing.
+ *
+ * Existing child components, disclosure behavior and
+ * functionality remain unchanged.
  * ======================================================= */
 
 function ProfilePanel({
@@ -2783,13 +2701,13 @@ function ProfilePanel({
     ReactNode
 }) {
   return (
-    <section className="w-full min-w-0 overflow-hidden rounded-[1.6rem] bg-gradient-to-b from-white/[0.04] to-white/[0.02] p-4 shadow-[0_18px_60px_rgba(0,0,0,0.16)] ring-1 ring-white/[0.055] sm:p-5">
+    <section className="w-full min-w-0 overflow-hidden rounded-[1.5rem] border border-white/[0.07] bg-white/[0.025] p-4 sm:p-5">
       <div className="mb-4 min-w-0">
-        <p className="text-[10px] font-black uppercase tracking-[0.2em] text-zinc-600">
+        <p className="text-[10px] font-medium uppercase tracking-[0.16em] text-zinc-500">
           {eyebrow}
         </p>
 
-        <h3 className="mt-1.5 break-words text-lg font-black tracking-tight text-white">
+        <h3 className="mt-1.5 break-words text-base font-semibold tracking-tight text-white sm:text-lg">
           {title}
         </h3>
       </div>
@@ -2824,28 +2742,30 @@ function ProfileDisclosure({
       open={
         defaultOpen
       }
-      className="group w-full min-w-0 overflow-hidden rounded-[1.6rem] bg-gradient-to-b from-white/[0.035] to-white/[0.018] shadow-[0_18px_60px_rgba(0,0,0,0.16)] ring-1 ring-white/[0.055]"
+      className="group w-full min-w-0 overflow-hidden rounded-[1.5rem] border border-white/[0.07] bg-white/[0.025]"
     >
-      <summary className="flex min-h-[78px] cursor-pointer list-none items-center justify-between gap-4 p-4 outline-none transition hover:bg-white/[0.025] focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-cyan-400 sm:px-5 [&::-webkit-details-marker]:hidden">
+      <summary className="flex min-h-[72px] cursor-pointer list-none items-center justify-between gap-4 p-4 outline-none transition-colors hover:bg-white/[0.025] focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-cyan-400 sm:px-5 [&::-webkit-details-marker]:hidden">
         <div className="min-w-0">
-          <p className="text-[10px] font-black uppercase tracking-[0.2em] text-zinc-600">
+          <p className="text-[10px] font-medium uppercase tracking-[0.16em] text-zinc-500">
             {eyebrow}
           </p>
 
-          <h3 className="mt-1 break-words text-base font-black tracking-tight text-white sm:text-lg">
+          <h3 className="mt-1 break-words text-base font-semibold tracking-tight text-white">
             {title}
           </h3>
         </div>
 
         <span
           aria-hidden="true"
-          className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-white/[0.035] text-base font-light text-zinc-500 ring-1 ring-white/[0.06] transition group-open:rotate-45 group-open:bg-cyan-300 group-open:text-black group-open:ring-cyan-300"
+          className="relative flex h-8 w-8 shrink-0 items-center justify-center text-zinc-400 transition-colors group-open:text-cyan-300"
         >
-          +
+          <span className="absolute h-px w-3 bg-current" />
+
+          <span className="absolute h-3 w-px bg-current transition-transform group-open:scale-y-0 motion-reduce:transition-none" />
         </span>
       </summary>
 
-      <div className="border-t border-white/[0.05] p-3 sm:p-4">
+      <div className="border-t border-white/[0.07] p-3 sm:p-4">
         <div className="w-full min-w-0">
           {children}
         </div>
@@ -2941,8 +2861,7 @@ function normalizeNullableText(
         " "
       )
 
-  return normalized.length >
-    0
+  return normalized.length > 0
     ? normalized
     : null
 }
@@ -2964,8 +2883,7 @@ function normalizeFiniteNumber(
   if (
     typeof value ===
       "string" &&
-    value.trim().length >
-      0
+    value.trim().length > 0
   ) {
     const parsed =
       Number(
@@ -2992,10 +2910,8 @@ function normalizeNonNegativeInteger(
     )
 
   if (
-    normalized ===
-      null ||
-    normalized <=
-      0
+    normalized === null ||
+    normalized <= 0
   ) {
     return 0
   }
@@ -3015,10 +2931,8 @@ function normalizePositiveInteger(
     )
 
   if (
-    normalized ===
-      null ||
-    normalized <=
-      0
+    normalized === null ||
+    normalized <= 0
   ) {
     return null
   }
@@ -3038,10 +2952,8 @@ function normalizePercentage(
     )
 
   if (
-    normalized ===
-      null ||
-    normalized <
-      0
+    normalized === null ||
+    normalized < 0
   ) {
     return null
   }
@@ -3130,9 +3042,7 @@ function formatDisplayLabel(
     .trim()
     .replace(
       /\b\w/g,
-      (
-        character
-      ) =>
+      (character) =>
         character
           .toUpperCase()
     )
@@ -3147,7 +3057,7 @@ function formatPercentage(
     {
       maximumFractionDigits:
         value <
-        1
+          1
           ? 1
           : 0,
     }

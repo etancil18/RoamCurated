@@ -436,8 +436,63 @@ describe(
           }
         )
 
+        /*
+         * Creator participation and social link independence.
+         *
+         * An established external social media presence is
+         * not required to activate Creator Mode.
+         *
+         * The complete settings payload and existing
+         * validation contracts remain intact.
+         */
+
         it(
-          'still requires at least one public social link when Creator Mode is enabled',
+          'accepts Creator Mode enabled without any social links',
+          () => {
+            const result =
+              creatorSettingsSchema.safeParse(
+                createValidCreatorSettings({
+                  creatorModeEnabled:
+                    true,
+
+                  showPublicExplorationMap:
+                    false,
+
+                  socialLinks: [],
+                })
+              )
+
+            expect(
+              result.success
+            ).toBe(true)
+
+            if (!result.success) {
+              throw new Error(
+                JSON.stringify(
+                  result.error.flatten()
+                )
+              )
+            }
+
+            expect(
+              result.data
+                .creatorModeEnabled
+            ).toBe(true)
+
+            expect(
+              result.data
+                .socialLinks
+            ).toEqual([])
+
+            expect(
+              result.data
+                .showPublicExplorationMap
+            ).toBe(false)
+          }
+        )
+
+        it(
+          'accepts Creator Mode enabled with exclusively private social links',
           () => {
             const result =
               creatorSettingsSchema.safeParse(
@@ -468,6 +523,174 @@ describe(
 
             expect(
               result.success
+            ).toBe(true)
+
+            if (!result.success) {
+              throw new Error(
+                JSON.stringify(
+                  result.error.flatten()
+                )
+              )
+            }
+
+            expect(
+              result.data
+                .creatorModeEnabled
+            ).toBe(true)
+
+            expect(
+              result.data
+                .socialLinks
+            ).toHaveLength(1)
+
+            expect(
+              result.data
+                .socialLinks[0]
+            ).toMatchObject({
+              id:
+                VALID_SOCIAL_LINK_ID,
+
+              platform:
+                'instagram',
+
+              url:
+                'https://www.instagram.com/roamcreator',
+
+              handle:
+                'roamcreator',
+
+              sort_order:
+                0,
+
+              is_public:
+                false,
+            })
+
+            expect(
+              result.data.socialLinks.filter(
+                (link) =>
+                  link.is_public
+              )
+            ).toHaveLength(0)
+          }
+        )
+
+        it(
+          'accepts Creator Mode activation with only the remaining required creator fields completed',
+          () => {
+            const result =
+              creatorSettingsSchema.safeParse(
+                createValidCreatorSettings({
+                  creatorModeEnabled:
+                    true,
+
+                  showPublicExplorationMap:
+                    false,
+
+                  creatorHeadline:
+                    'Exploring Atlanta through food and culture',
+
+                  creatorBio:
+                    null,
+
+                  primaryCity:
+                    null,
+
+                  availableForTravel:
+                    false,
+
+                  acceptingCollaborations:
+                    false,
+
+                  publicEmail:
+                    null,
+
+                  socialLinks: [],
+
+                  collaborationTagIds:
+                    [1],
+                })
+              )
+
+            expect(
+              result.success
+            ).toBe(true)
+
+            if (!result.success) {
+              throw new Error(
+                JSON.stringify(
+                  result.error.flatten()
+                )
+              )
+            }
+
+            expect(
+              result.data
+            ).toMatchObject({
+              creatorModeEnabled:
+                true,
+
+              showPublicExplorationMap:
+                false,
+
+              creatorHeadline:
+                'Exploring Atlanta through food and culture',
+
+              creatorBio:
+                null,
+
+              primaryCity:
+                null,
+
+              availableForTravel:
+                false,
+
+              acceptingCollaborations:
+                false,
+
+              publicEmail:
+                null,
+
+              socialLinks: [],
+
+              collaborationTagIds:
+                [1],
+            })
+          }
+        )
+
+        it(
+          'continues to reject invalid social links when optionally supplied',
+          () => {
+            const result =
+              creatorSettingsSchema.safeParse(
+                createValidCreatorSettings({
+                  socialLinks: [
+                    {
+                      id:
+                        VALID_SOCIAL_LINK_ID,
+
+                      platform:
+                        'instagram',
+
+                      url:
+                        'not-a-valid-url',
+
+                      handle:
+                        'roamcreator',
+
+                      sort_order:
+                        0,
+
+                      is_public:
+                        false,
+                    },
+                  ],
+                })
+              )
+
+            expect(
+              result.success
             ).toBe(false)
 
             if (result.success) {
@@ -482,11 +705,10 @@ describe(
               )
 
             expect(
-              flattened.fieldErrors
-                .socialLinks
-            ).toEqual([
-              'Add at least one public social link before enabling Creator Mode.',
-            ])
+              flattened.fieldErrors[
+                'socialLinks.0.url'
+              ]
+            ).toBeDefined()
           }
         )
 
@@ -586,6 +808,64 @@ describe(
                   'unrecognized_keys'
               )
             ).toBe(true)
+          }
+        )
+
+        /*
+         * Optional social links do not convert the complete
+         * settings contract into a partial-update contract.
+         *
+         * An explicit empty array represents the absence
+         * of social links.
+         */
+
+        it(
+          'rejects a missing social links array while permitting an empty array',
+          () => {
+            const input = {
+              ...createValidCreatorSettings({
+                socialLinks: [],
+              }),
+            } as Record<
+              string,
+              unknown
+            >
+
+            const emptyArrayResult =
+              creatorSettingsSchema.safeParse(
+                input
+              )
+
+            expect(
+              emptyArrayResult.success
+            ).toBe(true)
+
+            delete input.socialLinks
+
+            const missingArrayResult =
+              creatorSettingsSchema.safeParse(
+                input
+              )
+
+            expect(
+              missingArrayResult.success
+            ).toBe(false)
+
+            if (missingArrayResult.success) {
+              throw new Error(
+                'Expected schema validation to fail.'
+              )
+            }
+
+            const flattened =
+              flattenCreatorSchemaError(
+                missingArrayResult.error
+              )
+
+            expect(
+              flattened.fieldErrors
+                .socialLinks
+            ).toBeDefined()
           }
         )
 

@@ -732,6 +732,22 @@ export const collaborationTagSelectionSchema =
 
 /* =========================================================
  * Complete Creator Mode settings schema
+ *
+ * Creator participation does not require an existing
+ * social media presence.
+ *
+ * Social links are optional for Creator Mode activation.
+ * The complete settings payload must still contain the
+ * socialLinks array, which may be empty or contain only
+ * private links.
+ *
+ * All supplied social links remain subject to existing
+ * URL, platform, visibility, duplication and limit
+ * validation.
+ *
+ * Existing headline and collaboration-tag requirements,
+ * public exploration map safeguards and persistence
+ * contracts remain unchanged.
  * ======================================================= */
 
 export const creatorSettingsSchema = z
@@ -847,19 +863,6 @@ export const creatorSettingsSchema = z
         path: ['creatorHeadline'],
         message:
           'Add a creator headline before enabling Creator Mode.',
-      })
-    }
-
-    if (
-      settings.socialLinks.filter(
-        (link) => link.is_public
-      ).length === 0
-    ) {
-      context.addIssue({
-        code: z.ZodIssueCode.custom,
-        path: ['socialLinks'],
-        message:
-          'Add at least one public social link before enabling Creator Mode.',
       })
     }
 

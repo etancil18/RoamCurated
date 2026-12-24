@@ -64,6 +64,14 @@ type QueryResult = {
 type SupabaseMockOptions = {
   previousCreatorModeEnabled?: boolean
   previousShowPublicExplorationMap?: boolean
+
+  /*
+   * Supports first-time creator activation tests without
+   * affecting existing mock defaults.
+   */
+
+  hasPreviousCreatorSettings?: boolean
+
   failOperation?: string | null
 }
 
@@ -143,6 +151,7 @@ function createValidInput({
 function createSupabaseMock({
   previousCreatorModeEnabled = true,
   previousShowPublicExplorationMap = false,
+  hasPreviousCreatorSettings = true,
   failOperation = null,
 }: SupabaseMockOptions = {}) {
   const mutations:
@@ -162,7 +171,9 @@ function createSupabaseMock({
       previousCreatorModeEnabled,
 
     creator_headline:
-      'Existing headline',
+      hasPreviousCreatorSettings
+        ? 'Existing headline'
+        : null,
 
     show_public_exploration_map:
       previousShowPublicExplorationMap,
@@ -461,26 +472,34 @@ function createSupabaseMock({
 
     creator_profiles: {
       data:
-        creatorProfileSnapshot,
+        hasPreviousCreatorSettings
+          ? creatorProfileSnapshot
+          : null,
       error:
         null,
     },
 
     creator_social_links: {
-      data: [
-        socialLinkSnapshot,
-      ],
+      data:
+        hasPreviousCreatorSettings
+          ? [
+              socialLinkSnapshot,
+            ]
+          : [],
       error:
         null,
     },
 
     creator_collaboration_tags: {
-      data: [
-        {
-          tag_id:
-            1,
-        },
-      ],
+      data:
+        hasPreviousCreatorSettings
+          ? [
+              {
+                tag_id:
+                  1,
+              },
+            ]
+          : [],
       error:
         null,
     },
@@ -592,6 +611,562 @@ describe(
     afterEach(() => {
       vi.useRealTimers()
     })
+
+    /*
+     * =====================================================
+     * MINIMAL CREATOR ACTIVATION
+     *
+     * Creator Mode can be established independently of
+     * external social media accounts.
+     *
+     * Existing persistence, ownership, explicit public map
+     * opt-in and supporting-data write order remain intact.
+     *
+     * All other mandatory creator settings are preserved.
+     * =====================================================
+     */
+
+    it(
+      'activates Creator Mode for a first-time creator without social links',
+      async () => {
+        const {
+          supabase,
+          mutations,
+        } =
+          createSupabaseMock({
+            previousCreatorModeEnabled:
+              false,
+
+            previousShowPublicExplorationMap:
+              false,
+
+            hasPreviousCreatorSettings:
+              false,
+          })
+
+        vi.mocked(
+          createServerClient
+        ).mockResolvedValue(
+          supabase as never
+        )
+
+        const result =
+          await saveCreatorSettingsAction({
+            ...createValidInput({
+              creatorModeEnabled:
+                true,
+
+              showPublicExplorationMap:
+                false,
+            }),
+
+            creatorHeadline:
+              'Atlanta through food and culture',
+
+            creatorBio:
+              null,
+
+            primaryCity:
+              null,
+
+            availableForTravel:
+              false,
+
+            acceptingCollaborations:
+              false,
+
+            publicEmail:
+              null,
+
+            socialLinks:
+              [],
+
+            collaborationTagIds:
+              [1],
+          })
+
+        expect(
+          result
+        ).toMatchObject({
+          success:
+            true,
+
+          data: {
+            creatorModeEnabled:
+              true,
+
+            showPublicExplorationMap:
+              false,
+
+            updatedAt:
+              NOW,
+          },
+        })
+
+        /*
+         * Optional identity and contact information
+         * must not prevent creator profile persistence.
+         */
+
+        expect(
+          mutations
+        ).toContainEqual(
+          expect.objectContaining({
+            table:
+              'creator_profiles',
+
+            operation:
+              'upsert',
+
+            payload:
+              expect.objectContaining({
+                user_id:
+                  USER_ID,
+
+                creator_bio:
+                  null,
+
+                primary_city:
+                  null,
+
+                available_for_travel:
+                  false,
+
+                accepting_collaborations:
+                  false,
+
+                public_email:
+                  null,
+
+                updated_at:
+                  NOW,
+              }),
+          })
+        )
+
+        /*
+         * An empty social link array must not generate
+         * artificial social link records.
+         */
+
+        expect(
+          mutations.filter(
+            (mutation) =>
+              mutation.table ===
+                'creator_social_links' &&
+              mutation.operation ===
+                'insert'
+          )
+        ).toHaveLength(0)
+
+        expect(
+          vi.mocked(
+            validateCreatorSocialUrl
+          )
+        ).not.toHaveBeenCalled()
+
+        /*
+         * Existing collaboration tag persistence is
+         * preserved.
+         */
+
+        expect(
+          mutations
+        ).toContainEqual(
+          expect.objectContaining({
+            table:
+              'creator_collaboration_tags',
+
+            operation:
+              'insert',
+
+            payload: [
+              {
+                user_id:
+                  USER_ID,
+
+                tag_id:
+                  1,
+              },
+            ],
+          })
+        )
+
+        const profileUpdates =
+          getProfileUpdates(
+            mutations
+          )
+
+        expect(
+          profileUpdates
+        ).toHaveLength(1)
+
+        expect(
+          profileUpdates[0]
+            ?.payload
+        ).toMatchObject({
+          creator_mode_enabled:
+            true,
+
+          creator_headline:
+            'Atlanta through food and culture',
+
+          show_public_exploration_map:
+            false,
+        })
+
+        /*
+         * Creator Mode must become enabled only after
+         * supporting creator settings have been saved.
+         */
+
+        expect(
+          mutations[
+            mutations.length - 1
+          ]
+        ).toMatchObject({
+          table:
+            'profiles',
+
+          operation:
+            'update',
+
+          payload: {
+            creator_mode_enabled:
+              true,
+
+            show_public_exploration_map:
+              false,
+          },
+        })
+
+        expect(
+          vi.mocked(
+            revalidatePath
+          )
+        ).toHaveBeenCalledWith(
+          '/profile'
+        )
+
+        expect(
+          vi.mocked(
+            revalidatePath
+          )
+        ).toHaveBeenCalledWith(
+          '/profile/creator'
+        )
+
+        expect(
+          vi.mocked(
+            revalidatePath
+          )
+        ).toHaveBeenCalledWith(
+          '/profile/creator/collections'
+        )
+
+        expect(
+          vi.mocked(
+            revalidatePath
+          )
+        ).toHaveBeenCalledWith(
+          '/u/roam'
+        )
+      }
+    )
+
+    it(
+      'keeps Creator Mode enabled after removing the last public social link',
+      async () => {
+        const {
+          supabase,
+          mutations,
+        } =
+          createSupabaseMock({
+            previousCreatorModeEnabled:
+              true,
+
+            previousShowPublicExplorationMap:
+              true,
+          })
+
+        vi.mocked(
+          createServerClient
+        ).mockResolvedValue(
+          supabase as never
+        )
+
+        const result =
+          await saveCreatorSettingsAction({
+            ...createValidInput({
+              creatorModeEnabled:
+                true,
+
+              showPublicExplorationMap:
+                true,
+            }),
+
+            socialLinks:
+              [],
+          })
+
+        expect(
+          result
+        ).toMatchObject({
+          success:
+            true,
+
+          data: {
+            creatorModeEnabled:
+              true,
+
+            showPublicExplorationMap:
+              true,
+          },
+        })
+
+        /*
+         * The previous social link is removed through
+         * the existing replacement architecture.
+         */
+
+        const socialLinkMutations =
+          mutations.filter(
+            (mutation) =>
+              mutation.table ===
+                'creator_social_links'
+          )
+
+        expect(
+          socialLinkMutations
+        ).toEqual([
+          {
+            table:
+              'creator_social_links',
+
+            operation:
+              'delete',
+          },
+        ])
+
+        expect(
+          vi.mocked(
+            validateCreatorSocialUrl
+          )
+        ).not.toHaveBeenCalled()
+
+        /*
+         * Removing social links must not deactivate
+         * Creator Mode or alter a separate, existing
+         * public exploration map opt-in.
+         */
+
+        const profileUpdates =
+          getProfileUpdates(
+            mutations
+          )
+
+        expect(
+          profileUpdates
+        ).toHaveLength(1)
+
+        expect(
+          profileUpdates[0]
+            ?.payload
+        ).toMatchObject({
+          creator_mode_enabled:
+            true,
+
+          show_public_exploration_map:
+            true,
+        })
+
+        expect(
+          vi.mocked(
+            revalidatePath
+          )
+        ).toHaveBeenCalledWith(
+          '/u/roam'
+        )
+      }
+    )
+
+    it(
+      'activates Creator Mode with exclusively private social links and preserves their visibility',
+      async () => {
+        const {
+          supabase,
+          mutations,
+        } =
+          createSupabaseMock({
+            previousCreatorModeEnabled:
+              false,
+
+            previousShowPublicExplorationMap:
+              false,
+
+            hasPreviousCreatorSettings:
+              false,
+          })
+
+        vi.mocked(
+          createServerClient
+        ).mockResolvedValue(
+          supabase as never
+        )
+
+        const result =
+          await saveCreatorSettingsAction({
+            ...createValidInput({
+              creatorModeEnabled:
+                true,
+
+              showPublicExplorationMap:
+                false,
+            }),
+
+            socialLinks: [
+              {
+                platform:
+                  'instagram',
+
+                url:
+                  'https://www.instagram.com/roamcreator',
+
+                handle:
+                  'roamcreator',
+
+                sort_order:
+                  0,
+
+                is_public:
+                  false,
+              },
+            ],
+          })
+
+        expect(
+          result
+        ).toMatchObject({
+          success:
+            true,
+
+          data: {
+            creatorModeEnabled:
+              true,
+
+            showPublicExplorationMap:
+              false,
+          },
+        })
+
+        /*
+         * Private links remain subject to existing
+         * social URL validation.
+         */
+
+        expect(
+          vi.mocked(
+            validateCreatorSocialUrl
+          )
+        ).toHaveBeenCalledTimes(1)
+
+        expect(
+          vi.mocked(
+            validateCreatorSocialUrl
+          )
+        ).toHaveBeenCalledWith({
+          platform:
+            'instagram',
+
+          value:
+            'https://www.instagram.com/roamcreator',
+        })
+
+        /*
+         * Creator activation must not implicitly make
+         * a private social link publicly visible.
+         */
+
+        const socialLinkInserts =
+          mutations.filter(
+            (mutation) =>
+              mutation.table ===
+                'creator_social_links' &&
+              mutation.operation ===
+                'insert'
+          )
+
+        expect(
+          socialLinkInserts
+        ).toHaveLength(1)
+
+        expect(
+          socialLinkInserts[0]
+            ?.payload
+        ).toEqual([
+          {
+            user_id:
+              USER_ID,
+
+            platform:
+              'instagram',
+
+            url:
+              'https://www.instagram.com/roamcreator',
+
+            handle:
+              'roamcreator',
+
+            sort_order:
+              0,
+
+            is_public:
+              false,
+
+            updated_at:
+              NOW,
+          },
+        ])
+
+        const profileUpdates =
+          getProfileUpdates(
+            mutations
+          )
+
+        expect(
+          profileUpdates
+        ).toHaveLength(1)
+
+        expect(
+          profileUpdates[0]
+            ?.payload
+        ).toMatchObject({
+          creator_mode_enabled:
+            true,
+
+          show_public_exploration_map:
+            false,
+        })
+
+        expect(
+          vi.mocked(
+            revalidatePath
+          )
+        ).toHaveBeenCalledWith(
+          '/u/roam'
+        )
+      }
+    )
+
+    /*
+     * =====================================================
+     * EXISTING CREATOR MODE TESTS
+     *
+     * Public exploration map visibility, rollback,
+     * schema validation and revalidation coverage
+     * remain unchanged.
+     * =====================================================
+     */
 
     it(
       'writes show_public_exploration_map false when disabling Creator Mode',

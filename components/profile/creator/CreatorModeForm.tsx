@@ -1,19 +1,23 @@
 'use client'
 
 import {
+  useEffect,
+  useId,
   useMemo,
   useState,
   useTransition,
   type FormEvent,
+  type ReactNode,
 } from 'react'
+
 import { useRouter } from 'next/navigation'
+
 import {
   Check,
+  ChevronDown,
   ExternalLink,
   Eye,
   EyeOff,
-  GripVertical,
-  Link2,
   Loader2,
   MapPinned,
   Plus,
@@ -61,6 +65,24 @@ type FormFieldErrors = NonNullable<
 >
 
 /* =========================================================
+ * Creator profile visual system
+ *
+ * Consumer-facing, mobile-first presentation.
+ *
+ * Existing persistence, validation and privacy contracts
+ * remain authoritative.
+ * ======================================================= */
+
+const FIELD_INPUT_CLASS =
+  'min-h-12 w-full min-w-0 rounded-xl border bg-[#151618] px-4 py-3 text-base text-[#f5f3ef] outline-none transition-colors placeholder:text-neutral-500 disabled:cursor-not-allowed disabled:opacity-60'
+
+const PRIMARY_ACTION_CLASS =
+  'inline-flex min-h-[50px] w-full items-center justify-center gap-2 rounded-full bg-[#e1bd99] px-6 py-3 text-sm font-semibold text-[#171512] transition-colors hover:bg-[#f2d7ba] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#e1bd99] disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto'
+
+const SECONDARY_ACTION_CLASS =
+  'inline-flex min-h-11 items-center justify-center gap-2 rounded-full border border-white/15 px-4 py-2 text-sm font-medium text-[#e0dcd5] transition-colors hover:border-[#d2ab86]/50 hover:text-[#e1bd99] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#d2ab86] disabled:cursor-not-allowed disabled:opacity-50'
+
+/* =========================================================
  * Main form
  * ======================================================= */
 
@@ -68,15 +90,26 @@ export default function CreatorModeForm({
   settings,
 }: Props) {
   const router = useRouter()
+
   const [isPending, startTransition] =
     useTransition()
 
-  const creatorProfile = settings.creatorProfile
+  const creatorProfile =
+    settings.creatorProfile
 
-  const [creatorModeEnabled, setCreatorModeEnabled] =
-    useState(
-      settings.baseProfile.creator_mode_enabled === true
-    )
+  const [
+    savedCreatorModeEnabled,
+    setSavedCreatorModeEnabled,
+  ] = useState(
+    settings.baseProfile.creator_mode_enabled === true
+  )
+
+  const [
+    creatorModeEnabled,
+    setCreatorModeEnabled,
+  ] = useState(
+    settings.baseProfile.creator_mode_enabled === true
+  )
 
   const [
     showPublicExplorationMap,
@@ -116,19 +149,18 @@ export default function CreatorModeForm({
   const [publicEmail, setPublicEmail] =
     useState(creatorProfile?.public_email ?? '')
 
-  const [socialLinks, setSocialLinks] = useState<
-    EditableSocialLink[]
-  >(() =>
-    settings.socialLinks.map((link, index) => ({
-      id: link.id,
-      platform: link.platform,
-      url: link.url,
-      handle: link.handle,
-      sort_order: index,
-      is_public: link.is_public,
-      clientId: link.id,
-    }))
-  )
+  const [socialLinks, setSocialLinks] =
+    useState<EditableSocialLink[]>(() =>
+      settings.socialLinks.map((link, index) => ({
+        id: link.id,
+        platform: link.platform,
+        url: link.url,
+        handle: link.handle,
+        sort_order: index,
+        is_public: link.is_public,
+        clientId: link.id,
+      }))
+    )
 
   const [
     selectedCollaborationTagIds,
@@ -147,9 +179,18 @@ export default function CreatorModeForm({
     setShowDisableConfirmation,
   ] = useState(false)
 
+  /*
+   * Existing active creators manage their settings.
+   *
+   * Inactive creators activate directly through the
+   * primary form action, without a preliminary toggle.
+   */
+
+  const isCreating =
+    !savedCreatorModeEnabled
+
   const selectedTagIdSet = useMemo(
-    () =>
-      new Set(selectedCollaborationTagIds),
+    () => new Set(selectedCollaborationTagIds),
     [selectedCollaborationTagIds]
   )
 
@@ -178,6 +219,12 @@ export default function CreatorModeForm({
     result && !result.success
       ? result.fieldErrors
       : undefined
+
+  const socialLinksError =
+    getFirstSectionError(
+      fieldErrors,
+      'socialLinks'
+    )
 
   const canAddSocialLink =
     socialLinks.length <
@@ -223,8 +270,7 @@ export default function CreatorModeForm({
         (settings.baseProfile
           .show_public_exploration_map === true) ||
       creatorHeadline !==
-        (settings.baseProfile.creator_headline ??
-          '') ||
+        (settings.baseProfile.creator_headline ?? '') ||
       creatorBio !==
         (creatorProfile?.creator_bio ?? '') ||
       primaryCity !==
@@ -233,10 +279,8 @@ export default function CreatorModeForm({
         (creatorProfile?.available_for_travel ??
           CREATOR_MODE_DEFAULTS.availableForTravel) ||
       acceptingCollaborations !==
-        (creatorProfile
-          ?.accepting_collaborations ??
-          CREATOR_MODE_DEFAULTS
-            .acceptingCollaborations) ||
+        (creatorProfile?.accepting_collaborations ??
+          CREATOR_MODE_DEFAULTS.acceptingCollaborations) ||
       publicEmail !==
         (creatorProfile?.public_email ?? '') ||
       JSON.stringify(currentSocialLinks) !==
@@ -256,8 +300,7 @@ export default function CreatorModeForm({
     selectedCollaborationTagIds,
     settings.baseProfile.creator_headline,
     settings.baseProfile.creator_mode_enabled,
-    settings.baseProfile
-      .show_public_exploration_map,
+    settings.baseProfile.show_public_exploration_map,
     settings.selectedTagIds,
     settings.socialLinks,
     showPublicExplorationMap,
@@ -423,7 +466,11 @@ export default function CreatorModeForm({
         return current
       }
 
-      next.splice(targetIndex, 0, movedLink)
+      next.splice(
+        targetIndex,
+        0,
+        movedLink
+      )
 
       return normalizeSocialLinkOrder(next)
     })
@@ -461,13 +508,41 @@ export default function CreatorModeForm({
   ) {
     event.preventDefault()
 
+    if (isPending) {
+      return
+    }
+
     setResult(null)
 
+    /*
+     * The first successful submission explicitly activates
+     * Creator Mode.
+     *
+     * Existing creators retain the original enable/disable
+     * save behavior.
+     *
+     * No additional mutation endpoint is introduced.
+     */
+
+    const nextCreatorModeEnabled =
+      isCreating
+        ? true
+        : creatorModeEnabled
+
     const payload = {
-      creatorModeEnabled,
+      creatorModeEnabled:
+        nextCreatorModeEnabled,
+
+      /*
+       * Initial activation never automatically publishes
+       * the exploration map.
+       *
+       * Existing creators retain explicit opt-in controls.
+       */
 
       showPublicExplorationMap:
-        creatorModeEnabled &&
+        !isCreating &&
+        nextCreatorModeEnabled &&
         showPublicExplorationMap,
 
       creatorHeadline:
@@ -476,17 +551,31 @@ export default function CreatorModeForm({
         ),
 
       creatorBio:
-        nullableTrimmedString(creatorBio),
+        nullableTrimmedString(
+          creatorBio
+        ),
 
       primaryCity:
-        nullableTrimmedString(primaryCity),
+        nullableTrimmedString(
+          primaryCity
+        ),
 
       availableForTravel,
 
       acceptingCollaborations,
 
       publicEmail:
-        nullableTrimmedString(publicEmail),
+        nullableTrimmedString(
+          publicEmail
+        ),
+
+      /*
+       * Collapsing an optional section never removes
+       * its data from the persistence payload.
+       *
+       * An empty social link array is permitted by
+       * the updated creator settings schema.
+       */
 
       socialLinks:
         normalizeSocialLinkOrder(
@@ -518,39 +607,68 @@ export default function CreatorModeForm({
       setResult(actionResult)
 
       if (actionResult.success) {
+        const savedSettings =
+          actionResult.data ?? payload
+
+        setSavedCreatorModeEnabled(
+          savedSettings.creatorModeEnabled
+        )
+
+        setCreatorModeEnabled(
+          savedSettings.creatorModeEnabled
+        )
+
+        setShowPublicExplorationMap(
+          savedSettings.showPublicExplorationMap
+        )
+
         router.refresh()
         scrollToFormTop()
       }
     })
   }
 
+  const actionLabel =
+    isCreating
+      ? creatorProfile
+        ? 'Enable Creator Mode'
+        : 'Create profile'
+      : !creatorModeEnabled
+        ? 'Save changes'
+        : 'Save changes'
+
   return (
     <>
       <form
         onSubmit={handleSubmit}
-        className="w-full min-w-0 space-y-0"
+        className="w-full min-w-0"
         noValidate
       >
-        <CreatorModeToggleSection
-          enabled={creatorModeEnabled}
-          disabled={isPending}
-          onChange={
-            requestCreatorModeChange
-          }
-          error={getFirstFieldError(
-            fieldErrors,
-            'creatorModeEnabled'
-          )}
-        />
+        {isCreating ? (
+          <FieldError
+            message={getFirstFieldError(
+              fieldErrors,
+              'creatorModeEnabled'
+            )}
+          />
+        ) : (
+          <CreatorModeToggleSection
+            enabled={creatorModeEnabled}
+            disabled={isPending}
+            onChange={requestCreatorModeChange}
+            error={getFirstFieldError(
+              fieldErrors,
+              'creatorModeEnabled'
+            )}
+          />
+        )}
 
         <CreatorIdentitySection
           creatorHeadline={creatorHeadline}
           creatorBio={creatorBio}
           primaryCity={primaryCity}
           publicEmail={publicEmail}
-          availableForTravel={
-            availableForTravel
-          }
+          availableForTravel={availableForTravel}
           acceptingCollaborations={
             acceptingCollaborations
           }
@@ -559,9 +677,15 @@ export default function CreatorModeForm({
           onCreatorHeadlineChange={
             setCreatorHeadline
           }
-          onCreatorBioChange={setCreatorBio}
-          onPrimaryCityChange={setPrimaryCity}
-          onPublicEmailChange={setPublicEmail}
+          onCreatorBioChange={
+            setCreatorBio
+          }
+          onPrimaryCityChange={
+            setPrimaryCity
+          }
+          onPublicEmailChange={
+            setPublicEmail
+          }
           onAvailableForTravelChange={
             setAvailableForTravel
           }
@@ -579,6 +703,9 @@ export default function CreatorModeForm({
             selectedTagIdSet
           }
           disabled={isPending}
+          required={
+            isCreating || creatorModeEnabled
+          }
           error={getFirstFieldError(
             fieldErrors,
             'collaborationTagIds'
@@ -588,108 +715,127 @@ export default function CreatorModeForm({
           }
         />
 
-        <CreatorSocialLinksSection
-          links={socialLinks}
-          availablePlatforms={
-            availableSocialPlatforms.map(
-              (option) => option.value
-            )
+        <DisclosureSection
+          title="Social links"
+          optional
+          initialOpen={false}
+          hasError={Boolean(socialLinksError)}
+          summary={
+            socialLinks.length > 0
+              ? `${socialLinks.length} ${
+                  socialLinks.length === 1
+                    ? 'link'
+                    : 'links'
+                }`
+              : undefined
           }
-          disabled={isPending}
-          canAdd={canAddSocialLink}
-          error={getFirstFieldError(
-            fieldErrors,
-            'socialLinks'
-          )}
-          onAdd={addSocialLink}
-          onRemove={removeSocialLink}
-          onMove={moveSocialLink}
-          onPlatformChange={
-            changeSocialPlatform
-          }
-          onUpdate={updateSocialLink}
-        />
+        >
+          <CreatorSocialLinksSection
+            links={socialLinks}
+            availablePlatforms={
+              availableSocialPlatforms.map(
+                (option) => option.value
+              )
+            }
+            disabled={isPending}
+            canAdd={canAddSocialLink}
+            error={socialLinksError}
+            onAdd={addSocialLink}
+            onRemove={removeSocialLink}
+            onMove={moveSocialLink}
+            onPlatformChange={
+              changeSocialPlatform
+            }
+            onUpdate={updateSocialLink}
+          />
+        </DisclosureSection>
 
-        <PublicExplorationMapSection
-          enabled={
-            showPublicExplorationMap
-          }
-          creatorModeEnabled={
-            creatorModeEnabled
-          }
-          disabled={isPending}
-          error={getFirstFieldError(
-            fieldErrors,
-            'showPublicExplorationMap'
-          )}
-          onChange={
-            updatePublicExplorationMap
-          }
-        />
-
-        <CreatorModeRequirements
-          creatorModeEnabled={
-            creatorModeEnabled
-          }
-          creatorHeadline={
-            creatorHeadline
-          }
-          publicSocialLinkCount={
-            socialLinks.filter(
-              (link) =>
-                link.is_public &&
-                link.url.trim().length > 0
-            ).length
-          }
-          collaborationTagCount={
-            selectedCollaborationTagIds.length
-          }
-        />
+        {!isCreating && (
+          <DisclosureSection
+            title="Exploration map"
+            optional
+            initialOpen={false}
+            hasError={Boolean(
+              getFirstFieldError(
+                fieldErrors,
+                'showPublicExplorationMap'
+              )
+            )}
+            summary={
+              creatorModeEnabled &&
+              showPublicExplorationMap
+                ? 'Public'
+                : 'Private'
+            }
+          >
+            <PublicExplorationMapSection
+              enabled={
+                showPublicExplorationMap
+              }
+              creatorModeEnabled={
+                creatorModeEnabled
+              }
+              disabled={isPending}
+              error={getFirstFieldError(
+                fieldErrors,
+                'showPublicExplorationMap'
+              )}
+              onChange={
+                updatePublicExplorationMap
+              }
+            />
+          </DisclosureSection>
+        )}
 
         <FormResultMessage
           result={result}
         />
 
-        <div className="sticky bottom-0 z-20 -mx-1 mt-6 border-t border-neutral-800/80 bg-neutral-950/95 px-1 pb-[calc(env(safe-area-inset-bottom)+0.75rem)] pt-3 shadow-[0_-16px_40px_rgba(0,0,0,0.35)] backdrop-blur-xl sm:bottom-3 sm:mx-0 sm:rounded-2xl sm:border sm:p-3 sm:shadow-2xl sm:shadow-black/60">
-          <div className="sm:flex sm:items-center sm:justify-between sm:gap-4">
-            <div className="min-w-0">
-              <p
-                aria-live="polite"
-                className={[
-                  'text-sm font-medium',
-                  isPending
-                    ? 'text-cyan-200'
-                    : result?.success
-                      ? 'text-emerald-300'
-                      : hasUnsavedChanges
-                        ? 'text-amber-200'
-                        : 'text-neutral-300',
-                ].join(' ')}
-              >
-                {isPending
-                  ? 'Saving changes…'
-                  : result?.success
-                    ? 'Changes saved'
-                    : hasUnsavedChanges
-                      ? 'Unsaved changes'
-                      : 'Everything is up to date'}
-              </p>
+        {/* Single primary creation / save action */}
 
-              <p className="mt-0.5 text-xs leading-5 text-neutral-500">
-                {hasUnsavedChanges
-                  ? 'Your changes are not public until you save.'
-                  : 'Creator Mode changes are published when saving completes.'}
-              </p>
+        <div className="sticky bottom-0 z-20 mt-6 border-t border-white/10 bg-[#101113]/95 px-1 pb-[calc(env(safe-area-inset-bottom)+0.75rem)] pt-4 backdrop-blur-xl sm:bottom-3 sm:rounded-2xl sm:border sm:px-4 sm:py-3 sm:shadow-xl sm:shadow-black/30">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div className="min-w-0">
+              {isCreating ? (
+                <p className="text-xs leading-5 text-[#a8a39d]">
+                  You can add more to your
+                  profile later.
+                </p>
+              ) : (
+                <p
+                  aria-live="polite"
+                  className={[
+                    'text-xs font-medium leading-5',
+                    isPending
+                      ? 'text-[#e1bd99]'
+                      : result?.success
+                        ? 'text-emerald-300'
+                        : hasUnsavedChanges
+                          ? 'text-[#d9c4af]'
+                          : 'text-neutral-500',
+                  ].join(' ')}
+                >
+                  {isPending
+                    ? 'Saving changes…'
+                    : result?.success
+                      ? 'Changes saved'
+                      : hasUnsavedChanges
+                        ? 'Unsaved changes'
+                        : 'All changes saved'}
+                </p>
+              )}
             </div>
 
             <button
               type="submit"
               disabled={
                 isPending ||
-                (!hasUnsavedChanges &&
-                  !result?.success)
+                (
+                  !isCreating &&
+                  !hasUnsavedChanges
+                )
               }
-              className="mt-3 inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-full bg-cyan-400 px-5 py-2.5 text-sm font-semibold text-black transition hover:bg-cyan-300 disabled:cursor-not-allowed disabled:opacity-50 sm:mt-0 sm:w-auto"
+              className={PRIMARY_ACTION_CLASS}
             >
               {isPending ? (
                 <>
@@ -698,26 +844,27 @@ export default function CreatorModeForm({
                     className="h-4 w-4 animate-spin"
                   />
 
-                  Saving…
-                </>
-              ) : result?.success &&
-                !hasUnsavedChanges ? (
-                <>
-                  <Check
-                    aria-hidden="true"
-                    className="h-4 w-4"
-                  />
-
-                  Saved
+                  {isCreating
+                    ? 'Setting up your profile…'
+                    : 'Saving…'}
                 </>
               ) : (
                 <>
-                  <Check
-                    aria-hidden="true"
-                    className="h-4 w-4"
-                  />
+                  {actionLabel}
 
-                  Save changes
+                  {isCreating ? (
+                    <span
+                      aria-hidden="true"
+                      className="text-lg leading-none"
+                    >
+                      →
+                    </span>
+                  ) : (
+                    <Check
+                      aria-hidden="true"
+                      className="h-4 w-4"
+                    />
+                  )}
                 </>
               )}
             </button>
@@ -741,7 +888,99 @@ export default function CreatorModeForm({
 }
 
 /* =========================================================
+ * Progressive disclosure
+ *
+ * Optional settings remain mounted and retain their values
+ * when collapsed.
+ *
+ * Validation errors automatically reveal the relevant
+ * settings section.
+ * ======================================================= */
+
+function DisclosureSection({
+  title,
+  optional = false,
+  summary,
+  initialOpen = false,
+  hasError = false,
+  children,
+}: {
+  title: string
+  optional?: boolean
+  summary?: string
+  initialOpen?: boolean
+  hasError?: boolean
+  children: ReactNode
+}) {
+  const panelId = useId()
+
+  const [expanded, setExpanded] =
+    useState(initialOpen)
+
+  useEffect(() => {
+    if (hasError) {
+      setExpanded(true)
+    }
+  }, [hasError])
+
+  return (
+    <section className="min-w-0 border-b border-white/[0.08]">
+      <button
+        type="button"
+        aria-expanded={expanded}
+        aria-controls={panelId}
+        onClick={() =>
+          setExpanded((current) => !current)
+        }
+        className="flex min-h-16 w-full min-w-0 items-center justify-between gap-4 rounded-sm py-4 text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#d2ab86]"
+      >
+        <span className="min-w-0">
+          <span className="block text-sm font-medium text-[#f5f3ef] sm:text-[15px]">
+            {title}
+          </span>
+
+          {optional && (
+            <span className="mt-1 block text-xs text-neutral-500">
+              Optional
+            </span>
+          )}
+        </span>
+
+        <span className="flex shrink-0 items-center gap-3">
+          {summary && (
+            <span className="text-xs text-neutral-500">
+              {summary}
+            </span>
+          )}
+
+          <ChevronDown
+            aria-hidden="true"
+            className={[
+              'h-4 w-4 text-neutral-400 transition-transform motion-reduce:transition-none',
+              expanded
+                ? 'rotate-180'
+                : '',
+            ].join(' ')}
+          />
+        </span>
+      </button>
+
+      <div
+        id={panelId}
+        hidden={!expanded}
+        className="min-w-0 pb-6"
+      >
+        {children}
+      </div>
+    </section>
+  )
+}
+
+/* =========================================================
  * Creator Mode toggle
+ *
+ * Existing creators retain the ability to disable and
+ * subsequently re-enable Creator Mode.
  * ======================================================= */
 
 function CreatorModeToggleSection({
@@ -758,71 +997,34 @@ function CreatorModeToggleSection({
   return (
     <section
       aria-labelledby="creator-mode-toggle-title"
-      className="w-full min-w-0 border-b border-neutral-800/80 pb-6"
+      className="w-full min-w-0 border-b border-white/[0.08] pb-5"
     >
       <div className="flex min-w-0 items-center justify-between gap-4">
         <div className="min-w-0">
-          <div className="flex flex-wrap items-center gap-2">
-            <h3
-              id="creator-mode-toggle-title"
-              className="text-base font-semibold text-white"
-            >
-              Creator Mode
-            </h3>
+          <h3
+            id="creator-mode-toggle-title"
+            className="text-sm font-semibold text-[#f5f3ef] sm:text-base"
+          >
+            Creator Mode
+          </h3>
 
-            <span
-              className={[
-                'inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[0.12em]',
-                enabled
-                  ? 'border-emerald-500/25 bg-emerald-500/10 text-emerald-300'
-                  : 'border-neutral-700 bg-neutral-900 text-neutral-500',
-              ].join(' ')}
-            >
-              <span
-                aria-hidden="true"
-                className={[
-                  'h-1.5 w-1.5 rounded-full',
-                  enabled
-                    ? 'bg-emerald-400'
-                    : 'bg-neutral-600',
-                ].join(' ')}
-              />
-
-              {enabled ? 'Live' : 'Hidden'}
-            </span>
-          </div>
+          <p className="mt-1 text-xs leading-5 text-neutral-500">
+            {enabled
+              ? 'Creator profile enabled'
+              : 'Your profile will be hidden when you save.'}
+          </p>
         </div>
 
-        <button
-          type="button"
-          role="switch"
-          aria-checked={enabled}
-          aria-label={
+        <ToggleSwitch
+          checked={enabled}
+          disabled={disabled}
+          label={
             enabled
               ? 'Disable Creator Mode'
               : 'Enable Creator Mode'
           }
-          disabled={disabled}
-          onClick={() =>
-            onChange(!enabled)
-          }
-          className={[
-            'relative h-7 w-12 shrink-0 rounded-full border transition disabled:cursor-not-allowed disabled:opacity-60',
-            enabled
-              ? 'border-cyan-300 bg-cyan-400'
-              : 'border-neutral-700 bg-neutral-900',
-          ].join(' ')}
-        >
-          <span
-            aria-hidden="true"
-            className={[
-              'absolute top-1 h-5 w-5 rounded-full shadow transition',
-              enabled
-                ? 'left-6 bg-black'
-                : 'left-1 bg-neutral-500',
-            ].join(' ')}
-          />
-        </button>
+          onChange={onChange}
+        />
       </div>
 
       <FieldError message={error} />
@@ -832,6 +1034,9 @@ function CreatorModeToggleSection({
 
 /* =========================================================
  * Public exploration map
+ *
+ * Existing explicit public opt-in and privacy safeguards
+ * remain intact.
  * ======================================================= */
 
 function PublicExplorationMapSection({
@@ -848,118 +1053,65 @@ function PublicExplorationMapSection({
   onChange: (enabled: boolean) => void
 }) {
   const controlDisabled =
-    disabled ||
-    !creatorModeEnabled
+    disabled || !creatorModeEnabled
 
   return (
     <section
       aria-labelledby="public-exploration-map-title"
-      className="w-full min-w-0 border-t border-neutral-800/80 py-6"
+      className="w-full min-w-0"
     >
       <div className="flex min-w-0 items-start justify-between gap-4">
         <div className="flex min-w-0 items-start gap-3">
-          <span
+          <MapPinned
             aria-hidden="true"
-            className={[
-              'mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl border',
-              enabled &&
-              creatorModeEnabled
-                ? 'border-indigo-400/30 bg-indigo-500/15 text-indigo-200'
-                : 'border-neutral-800 bg-neutral-950 text-neutral-500',
-            ].join(' ')}
-          >
-            <MapPinned className="h-5 w-5" />
-          </span>
+            className="mt-0.5 h-5 w-5 shrink-0 text-[#d2ab86]"
+          />
 
           <div className="min-w-0">
-            <p className="text-xs font-semibold uppercase tracking-[0.2em] text-indigo-400">
-              Exploration map
+            <h3
+              id="public-exploration-map-title"
+              className="text-sm font-medium text-[#f5f3ef]"
+            >
+              Show on public profile
+            </h3>
+
+            <p className="mt-1 text-xs text-neutral-500">
+              {enabled && creatorModeEnabled
+                ? 'Public'
+                : 'Private'}
             </p>
-
-            <div className="mt-2 flex flex-wrap items-center gap-2">
-              <h3
-                id="public-exploration-map-title"
-                className="text-base font-semibold text-white"
-              >
-                Public exploration map
-              </h3>
-
-              <span
-                className={[
-                  'rounded-full border px-2 py-0.5 text-[10px] font-semibold uppercase tracking-[0.12em]',
-                  enabled &&
-                  creatorModeEnabled
-                    ? 'border-indigo-500/30 bg-indigo-500/10 text-indigo-200'
-                    : 'border-neutral-700 bg-neutral-950 text-neutral-500',
-                ].join(' ')}
-              >
-                {enabled &&
-                creatorModeEnabled
-                  ? 'Public'
-                  : 'Private'}
-              </span>
-            </div>
           </div>
         </div>
 
-        <button
-          type="button"
-          role="switch"
-          aria-checked={
-            creatorModeEnabled &&
-            enabled
+        <ToggleSwitch
+          checked={
+            creatorModeEnabled && enabled
           }
-          aria-label={
+          disabled={controlDisabled}
+          label={
             enabled
               ? 'Hide public exploration map'
               : 'Show public exploration map'
           }
-          aria-describedby="public-exploration-map-privacy"
-          disabled={controlDisabled}
-          onClick={() =>
-            onChange(!enabled)
-          }
-          className={[
-            'relative mt-1 h-7 w-12 shrink-0 rounded-full border transition disabled:cursor-not-allowed disabled:opacity-40',
-            enabled &&
-            creatorModeEnabled
-              ? 'border-indigo-300 bg-indigo-400'
-              : 'border-neutral-700 bg-neutral-900',
-          ].join(' ')}
-        >
-          <span
-            aria-hidden="true"
-            className={[
-              'absolute top-1 h-5 w-5 rounded-full shadow transition',
-              enabled &&
-              creatorModeEnabled
-                ? 'left-6 bg-black'
-                : 'left-1 bg-neutral-500',
-            ].join(' ')}
-          />
-        </button>
+          descriptionId="public-exploration-map-privacy"
+          onChange={onChange}
+        />
       </div>
 
-      <div
+      <p
         id="public-exploration-map-privacy"
-        className="mt-4 rounded-2xl border border-amber-500/20 bg-amber-500/[0.06] px-4 py-3"
+        className="mt-4 text-xs leading-6 text-neutral-400"
       >
-        <p className="text-xs font-semibold text-amber-200">
-          Explicit public opt-in
-        </p>
-
-        <p className="mt-1 text-xs leading-5 text-amber-200/70">
-          Turning this on authorizes Roam to
-          display eligible venue activity on your
-          public creator profile. Your raw location
-          coordinates, check-in distance, device
-          location accuracy, and private visit
-          records are not displayed.
-        </p>
-      </div>
+        Turning this on authorizes Roam to
+        display eligible venue activity on your
+        public creator profile. Your raw location
+        coordinates, check-in distance, device
+        location accuracy, and private visit
+        records are not displayed.
+      </p>
 
       {!creatorModeEnabled ? (
-        <p className="mt-3 text-xs leading-5 text-neutral-600">
+        <p className="mt-3 text-xs leading-5 text-neutral-500">
           Turn on Creator Mode before making your
           exploration map public.
         </p>
@@ -972,6 +1124,11 @@ function PublicExplorationMapSection({
 
 /* =========================================================
  * Creator identity
+ *
+ * Headline is immediately visible.
+ *
+ * Additional identity and commercial preferences are
+ * available through progressive disclosure.
  * ======================================================= */
 
 function CreatorIdentitySection({
@@ -1019,26 +1176,47 @@ function CreatorIdentitySection({
   ) => void
   onInteraction: () => void
 }) {
+  const hasIdentityError = Boolean(
+    getFirstFieldError(
+      errors,
+      'creatorBio'
+    ) ||
+    getFirstFieldError(
+      errors,
+      'primaryCity'
+    )
+  )
+
+  const hasPreferenceError = Boolean(
+    getFirstFieldError(
+      errors,
+      'publicEmail'
+    ) ||
+    getFirstFieldError(
+      errors,
+      'acceptingCollaborations'
+    ) ||
+    getFirstFieldError(
+      errors,
+      'availableForTravel'
+    )
+  )
+
   return (
     <section
-      aria-labelledby="creator-identity-title"
-      className="w-full min-w-0 border-b border-neutral-800/80 py-6"
+      aria-label="Creator profile details"
+      className="w-full min-w-0"
     >
-      <SectionHeading
-        eyebrow="About you"
-        title="Your creator profile"
-        id="creator-identity-title"
-      />
-
-      <div className="mt-5 space-y-5">
+      <div className="py-6 sm:py-7">
         <TextField
           id="creator-headline"
           label="Headline"
           value={creatorHeadline}
-          placeholder="What are you known for?"
+          placeholder="Food, culture and life in Atlanta"
           maxLength={
             CREATOR_FIELD_LIMITS.headline
           }
+          description="A few words about what you love to explore."
           required
           disabled={disabled}
           error={getFirstFieldError(
@@ -1050,99 +1228,126 @@ function CreatorIdentitySection({
             onCreatorHeadlineChange(value)
           }}
         />
+      </div>
 
-        <TextAreaField
-          id="creator-bio"
-          label="Bio"
-          value={creatorBio}
-          placeholder="Tell people what you explore, recommend, or create."
-          maxLength={CREATOR_FIELD_LIMITS.bio}
-          rows={5}
-          disabled={disabled}
-          error={getFirstFieldError(
-            errors,
-            'creatorBio'
-          )}
-          onChange={(value) => {
-            onInteraction()
-            onCreatorBioChange(value)
-          }}
-        />
+      <div className="border-t border-white/[0.08]">
+        <DisclosureSection
+          title="About you"
+          optional
+          initialOpen={false}
+          hasError={hasIdentityError}
+        >
+          <div className="space-y-5">
+            <TextAreaField
+              id="creator-bio"
+              label="Bio"
+              value={creatorBio}
+              placeholder="A little about you and what you love."
+              maxLength={
+                CREATOR_FIELD_LIMITS.bio
+              }
+              rows={3}
+              disabled={disabled}
+              error={getFirstFieldError(
+                errors,
+                'creatorBio'
+              )}
+              onChange={(value) => {
+                onInteraction()
+                onCreatorBioChange(value)
+              }}
+            />
 
-        <div className="grid min-w-0 gap-4 sm:grid-cols-2">
-          <TextField
-            id="creator-primary-city"
-            label="Primary city"
-            value={primaryCity}
-            placeholder="Where are you based?"
-            maxLength={
-              CREATOR_FIELD_LIMITS.primaryCity
-            }
-            disabled={disabled}
-            error={getFirstFieldError(
-              errors,
-              'primaryCity'
-            )}
-            onChange={(value) => {
-              onInteraction()
-              onPrimaryCityChange(value)
-            }}
-          />
+            <TextField
+              id="creator-primary-city"
+              label="Primary city"
+              value={primaryCity}
+              placeholder="Where are you based?"
+              maxLength={
+                CREATOR_FIELD_LIMITS.primaryCity
+              }
+              disabled={disabled}
+              error={getFirstFieldError(
+                errors,
+                'primaryCity'
+              )}
+              onChange={(value) => {
+                onInteraction()
+                onPrimaryCityChange(value)
+              }}
+            />
+          </div>
+        </DisclosureSection>
 
-          <TextField
-            id="creator-public-email"
-            type="email"
-            inputMode="email"
-            autoComplete="email"
-            label="Public email"
-            value={publicEmail}
-            placeholder="Where can people reach you?"
-            maxLength={
-              CREATOR_FIELD_LIMITS.publicEmail
-            }
-            disabled={disabled}
-            error={getFirstFieldError(
-              errors,
-              'publicEmail'
-            )}
-            onChange={(value) => {
-              onInteraction()
-              onPublicEmailChange(value)
-            }}
-          />
-        </div>
+        <DisclosureSection
+          title="Contact and preferences"
+          optional
+          initialOpen={false}
+          hasError={hasPreferenceError}
+        >
+          <div className="space-y-5">
+            <TextField
+              id="creator-public-email"
+              type="email"
+              inputMode="email"
+              autoComplete="email"
+              label="Public email"
+              value={publicEmail}
+              placeholder="Email for public inquiries"
+              maxLength={
+                CREATOR_FIELD_LIMITS.publicEmail
+              }
+              description="Visible on your public creator profile when provided."
+              disabled={disabled}
+              error={getFirstFieldError(
+                errors,
+                'publicEmail'
+              )}
+              onChange={(value) => {
+                onInteraction()
+                onPublicEmailChange(value)
+              }}
+            />
 
-        <div className="divide-y divide-neutral-800/80 rounded-2xl border border-neutral-800 bg-neutral-950/40">
-          <BooleanPreferenceCard
-            checked={acceptingCollaborations}
-            disabled={disabled}
-            title="Open to collaborations"
-            error={getFirstFieldError(
-              errors,
-              'acceptingCollaborations'
-            )}
-            onChange={(value) => {
-              onInteraction()
-              onAcceptingCollaborationsChange(
-                value
-              )
-            }}
-          />
+            <div className="divide-y divide-white/[0.08] rounded-xl border border-white/10">
+              <BooleanPreferenceCard
+                checked={
+                  acceptingCollaborations
+                }
+                disabled={disabled}
+                title="Open to collaborations"
+                error={getFirstFieldError(
+                  errors,
+                  'acceptingCollaborations'
+                )}
+                onChange={(value) => {
+                  onInteraction()
+                  onAcceptingCollaborationsChange(
+                    value
+                  )
+                }}
+              />
 
-          <BooleanPreferenceCard
-            checked={availableForTravel}
-            disabled={disabled}
-            title="Available for travel"
-            error={getFirstFieldError(
-              errors,
-              'availableForTravel'
-            )}
-            onChange={(value) => {
-              onInteraction()
-              onAvailableForTravelChange(value)
-            }}
-          />
-        </div>
+              <BooleanPreferenceCard
+                checked={
+                  availableForTravel
+                }
+                disabled={disabled}
+                title="Available for travel"
+                error={getFirstFieldError(
+                  errors,
+                  'availableForTravel'
+                )}
+                onChange={(value) => {
+                  onInteraction()
+                  onAvailableForTravelChange(
+                    value
+                  )
+                }}
+              />
+            </div>
+          </div>
+        </DisclosureSection>
       </div>
     </section>
   )
@@ -1150,6 +1355,11 @@ function CreatorIdentitySection({
 
 /* =========================================================
  * Social links
+ *
+ * Social links are optional.
+ *
+ * Existing platform selection, limits, ordering, URL
+ * derivation, visibility and removal behavior are preserved.
  * ======================================================= */
 
 function CreatorSocialLinksSection({
@@ -1186,53 +1396,13 @@ function CreatorSocialLinksSection({
 }) {
   return (
     <section
-      aria-labelledby="creator-social-links-title"
-      className="w-full min-w-0 border-b border-neutral-800/80 py-6"
+      aria-label="Manage social links"
+      className="w-full min-w-0"
     >
-      <div className="flex min-w-0 flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-        <SectionHeading
-          eyebrow="Social links"
-          title="Show people your work"
-          id="creator-social-links-title"
-        />
-
-        <button
-          type="button"
-          disabled={disabled || !canAdd}
-          onClick={onAdd}
-          className="inline-flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-full border border-cyan-500/30 bg-cyan-500/10 px-4 py-2 text-sm font-semibold text-cyan-300 transition hover:border-cyan-400/60 hover:bg-cyan-500/20 disabled:cursor-not-allowed disabled:opacity-50"
-        >
-          <Plus
-            aria-hidden="true"
-            className="h-4 w-4"
-          />
-
-          Add social link
-        </button>
-      </div>
-
       <FieldError message={error} />
 
-      {links.length === 0 ? (
-        <div className="mt-5 rounded-2xl border border-dashed border-neutral-800 bg-neutral-950/50 px-5 py-8 text-center">
-          <div className="mx-auto flex h-11 w-11 items-center justify-center rounded-2xl bg-neutral-900 text-neutral-400">
-            <Link2
-              aria-hidden="true"
-              className="h-5 w-5"
-            />
-          </div>
-
-          <p className="mt-4 text-sm font-semibold text-white">
-            No social links yet
-          </p>
-
-          <p className="mx-auto mt-1 max-w-md text-xs leading-5 text-neutral-500">
-            Add at least one public social link
-            before enabling Creator Mode.
-          </p>
-        </div>
-      ) : (
-        <div className="mt-5 space-y-3">
+      {links.length > 0 ? (
+        <div className="space-y-3">
           {links.map((link, index) => (
             <SocialLinkEditor
               key={link.clientId}
@@ -1267,13 +1437,40 @@ function CreatorSocialLinksSection({
             />
           ))}
         </div>
+      ) : (
+        <p className="mb-4 text-xs leading-6 text-neutral-500 sm:text-sm">
+          Connect your other profiles if
+          you&apos;d like.
+        </p>
       )}
 
-      <p className="mt-3 text-xs text-neutral-600">
-        {links.length.toLocaleString()}/
-        {CREATOR_FIELD_LIMITS.socialLinksPerCreator.toLocaleString()}{' '}
-        social links
-      </p>
+      <div
+        className={[
+          'flex flex-wrap items-center justify-between gap-3',
+          links.length > 0 ? 'mt-4' : '',
+        ].join(' ')}
+      >
+        <button
+          type="button"
+          disabled={disabled || !canAdd}
+          onClick={onAdd}
+          className={SECONDARY_ACTION_CLASS}
+        >
+          <Plus
+            aria-hidden="true"
+            className="h-4 w-4"
+          />
+
+          Add link
+        </button>
+
+        {links.length > 0 && (
+          <span className="text-xs text-neutral-500">
+            {links.length.toLocaleString()}/
+            {CREATOR_FIELD_LIMITS.socialLinksPerCreator.toLocaleString()}
+          </span>
+        )}
+      </div>
     </section>
   )
 }
@@ -1327,64 +1524,56 @@ function SocialLinkEditor({
     )
 
   return (
-    <article className="w-full min-w-0 rounded-2xl border border-neutral-800 bg-neutral-950/55 p-3 sm:p-4">
+    <article className="w-full min-w-0 rounded-2xl border border-white/10 bg-[#151618] p-4">
       <div className="flex min-w-0 items-center justify-between gap-3">
-        <div className="flex min-w-0 items-center gap-2">
-          <GripVertical
-            aria-hidden="true"
-            className="h-4 w-4 shrink-0 text-neutral-700"
-          />
-
-          <p className="truncate text-sm font-semibold text-white">
+        <div className="min-w-0">
+          <p className="truncate text-sm font-semibold text-[#f5f3ef]">
             {definition.label}
           </p>
 
-          <span
-            className={[
-              'shrink-0 rounded-full border px-2 py-1 text-[10px] font-semibold uppercase tracking-[0.12em]',
-              link.is_public
-                ? 'border-emerald-500/25 bg-emerald-500/10 text-emerald-300'
-                : 'border-neutral-700 bg-neutral-900 text-neutral-500',
-            ].join(' ')}
-          >
+          <p className="mt-0.5 text-xs text-neutral-500">
             {link.is_public
               ? 'Public'
               : 'Hidden'}
-          </span>
+          </p>
         </div>
 
         <div className="flex shrink-0 items-center gap-1">
-          <button
-            type="button"
-            aria-label={`Move ${definition.label} up`}
-            disabled={
-              disabled || index === 0
-            }
-            onClick={() => onMove('up')}
-            className="flex h-9 w-9 items-center justify-center rounded-lg border border-neutral-800 text-xs text-neutral-400 transition hover:border-neutral-600 hover:text-white disabled:cursor-not-allowed disabled:opacity-30"
-          >
-            ↑
-          </button>
+          {totalLinks > 1 && (
+            <>
+              <button
+                type="button"
+                aria-label={`Move ${definition.label} up`}
+                disabled={
+                  disabled || index === 0
+                }
+                onClick={() => onMove('up')}
+                className="flex h-11 w-11 items-center justify-center rounded-lg text-sm text-neutral-400 transition-colors hover:bg-white/[0.05] hover:text-white disabled:cursor-not-allowed disabled:opacity-30"
+              >
+                ↑
+              </button>
 
-          <button
-            type="button"
-            aria-label={`Move ${definition.label} down`}
-            disabled={
-              disabled ||
-              index === totalLinks - 1
-            }
-            onClick={() => onMove('down')}
-            className="flex h-9 w-9 items-center justify-center rounded-lg border border-neutral-800 text-xs text-neutral-400 transition hover:border-neutral-600 hover:text-white disabled:cursor-not-allowed disabled:opacity-30"
-          >
-            ↓
-          </button>
+              <button
+                type="button"
+                aria-label={`Move ${definition.label} down`}
+                disabled={
+                  disabled ||
+                  index === totalLinks - 1
+                }
+                onClick={() => onMove('down')}
+                className="flex h-11 w-11 items-center justify-center rounded-lg text-sm text-neutral-400 transition-colors hover:bg-white/[0.05] hover:text-white disabled:cursor-not-allowed disabled:opacity-30"
+              >
+                ↓
+              </button>
+            </>
+          )}
 
           <button
             type="button"
             aria-label={`Remove ${definition.label}`}
             disabled={disabled}
             onClick={onRemove}
-            className="flex h-9 w-9 items-center justify-center rounded-lg border border-red-900/50 bg-red-950/20 text-red-300 transition hover:bg-red-950/40 disabled:cursor-not-allowed disabled:opacity-50"
+            className="flex h-11 w-11 items-center justify-center rounded-lg text-neutral-500 transition-colors hover:bg-red-500/10 hover:text-red-300 disabled:cursor-not-allowed disabled:opacity-50"
           >
             <Trash2
               aria-hidden="true"
@@ -1409,7 +1598,7 @@ function SocialLinkEditor({
                   .value as CreatorSocialPlatform
               )
             }
-            className="mt-2 min-h-11 w-full min-w-0 rounded-xl border border-neutral-800 bg-black px-3 py-2.5 text-base text-white outline-none transition focus:border-cyan-500 disabled:cursor-not-allowed disabled:opacity-60 sm:text-sm"
+            className={`${FIELD_INPUT_CLASS} mt-2 border-white/10 focus:border-[#d2ab86]`}
           >
             {platformOptions.map(
               (platform) => (
@@ -1459,7 +1648,7 @@ function SocialLinkEditor({
                     ) ?? link.url,
                 })
               }}
-              className="mt-2 min-h-11 w-full min-w-0 rounded-xl border border-neutral-800 bg-black px-3 py-2.5 text-base text-white outline-none transition placeholder:text-neutral-700 focus:border-cyan-500 disabled:cursor-not-allowed disabled:opacity-60 sm:text-sm"
+              className={`${FIELD_INPUT_CLASS} mt-2 border-white/10 focus:border-[#d2ab86]`}
             />
           </label>
         ) : (
@@ -1474,7 +1663,7 @@ function SocialLinkEditor({
             target="_blank"
             rel="noopener noreferrer"
             aria-label={`Open ${definition.label} URL`}
-            className="mt-4 inline-flex max-w-full items-center gap-2 text-xs font-medium text-neutral-500 transition hover:text-cyan-300"
+            className="mt-4 inline-flex max-w-full items-center gap-2 text-xs font-medium text-neutral-400 transition-colors hover:text-[#e1bd99]"
           >
             <ExternalLink
               aria-hidden="true"
@@ -1503,13 +1692,15 @@ function SocialLinkEditor({
               maxLength={
                 CREATOR_FIELD_LIMITS.socialUrl
               }
-              placeholder={definition.placeholder}
+              placeholder={
+                definition.placeholder
+              }
               onChange={(event) =>
                 onUpdate({
                   url: event.target.value,
                 })
               }
-              className="min-h-11 w-full min-w-0 rounded-xl border border-neutral-800 bg-black py-2.5 pl-3 pr-10 text-base text-white outline-none transition placeholder:text-neutral-700 focus:border-cyan-500 disabled:cursor-not-allowed disabled:opacity-60 sm:text-sm"
+              className={`${FIELD_INPUT_CLASS} border-white/10 pr-12 focus:border-[#d2ab86]`}
             />
 
             {link.url.trim() ? (
@@ -1518,7 +1709,7 @@ function SocialLinkEditor({
                 target="_blank"
                 rel="noopener noreferrer"
                 aria-label={`Open ${definition.label} URL`}
-                className="absolute right-3 top-1/2 flex h-8 w-8 -translate-y-1/2 items-center justify-center text-neutral-500 transition hover:text-cyan-300"
+                className="absolute right-1 top-1/2 flex h-11 w-11 -translate-y-1/2 items-center justify-center text-neutral-500 transition-colors hover:text-[#e1bd99]"
               >
                 <ExternalLink
                   aria-hidden="true"
@@ -1530,48 +1721,44 @@ function SocialLinkEditor({
         </label>
       )}
 
-      <label className="mt-4 flex min-h-11 cursor-pointer items-center justify-between gap-4 rounded-xl border border-neutral-800 bg-black/40 px-3 py-3">
-        <span className="flex min-w-0 items-center gap-3">
+      <div className="mt-4 flex min-h-12 items-center justify-between gap-4 border-t border-white/[0.08] pt-4">
+        <div className="flex min-w-0 items-start gap-3">
           {link.is_public ? (
             <Eye
               aria-hidden="true"
-              className="h-4 w-4 shrink-0 text-emerald-400"
+              className="mt-0.5 h-4 w-4 shrink-0 text-[#d2ab86]"
             />
           ) : (
             <EyeOff
               aria-hidden="true"
-              className="h-4 w-4 shrink-0 text-neutral-500"
+              className="mt-0.5 h-4 w-4 shrink-0 text-neutral-500"
             />
           )}
 
-          <span className="min-w-0">
-            <span className="block text-sm font-medium text-neutral-200">
-              {link.is_public
-                ? 'Public'
-                : 'Hidden'}
-            </span>
+          <div className="min-w-0">
+            <p className="text-sm font-medium text-neutral-200">
+              Show on profile
+            </p>
 
-            <span className="mt-0.5 block text-xs leading-5 text-neutral-500">
+            <p className="mt-0.5 text-xs leading-5 text-neutral-500">
               {link.is_public
-                ? 'This link appears on your public creator profile.'
-                : 'This link stays saved but is not shown publicly.'}
-            </span>
-          </span>
-        </span>
+                ? 'Visible on your public creator profile.'
+                : 'Saved privately.'}
+            </p>
+          </div>
+        </div>
 
-        <input
-          type="checkbox"
+        <ToggleSwitch
           checked={link.is_public}
           disabled={disabled}
-          onChange={(event) =>
+          label={`Show ${definition.label} on public profile`}
+          onChange={(value) =>
             onUpdate({
-              is_public:
-                event.target.checked,
+              is_public: value,
             })
           }
-          className="h-4 w-4 shrink-0 accent-cyan-400"
         />
-      </label>
+      </div>
     </article>
   )
 }
@@ -1630,12 +1817,18 @@ function getSocialProfileUrlDisplay(
 
 /* =========================================================
  * Collaboration tags
+ *
+ * Existing selection requirements and limits are preserved.
+ *
+ * The redundant activation requirements checklist has
+ * been removed; actual validation remains server-managed.
  * ======================================================= */
 
 function CreatorCollaborationTagsSection({
   tagsByCategory,
   selectedTagIds,
   disabled,
+  required,
   error,
   onToggle,
 }: {
@@ -1645,6 +1838,7 @@ function CreatorCollaborationTagsSection({
   >
   selectedTagIds: Set<number>
   disabled: boolean
+  required: boolean
   error?: string
   onToggle: (tagId: number) => void
 }) {
@@ -1659,17 +1853,34 @@ function CreatorCollaborationTagsSection({
   return (
     <section
       aria-labelledby="creator-collaboration-tags-title"
-      className="w-full min-w-0 border-b border-neutral-800/80 py-6"
+      className="w-full min-w-0 border-b border-white/[0.08] py-6 sm:py-7"
     >
-      <SectionHeading
-        eyebrow="Opportunities"
-        title="What are you open to?"
-        id="creator-collaboration-tags-title"
-      />
+      <div className="flex min-w-0 items-center justify-between gap-4">
+        <h3
+          id="creator-collaboration-tags-title"
+          className="text-sm font-medium text-[#f5f3ef] sm:text-[15px]"
+        >
+          Collaboration interests
+
+          {required && (
+            <span className="ml-1 text-[#d2ab86]">
+              *
+            </span>
+          )}
+        </h3>
+
+        <span className="shrink-0 text-xs text-neutral-500">
+          {selectionCount > 0
+            ? `${selectionCount} selected`
+            : required
+              ? 'Select at least one'
+              : 'Optional'}
+        </span>
+      </div>
 
       <FieldError message={error} />
 
-      <div className="mt-5 space-y-6">
+      <div className="mt-5 space-y-5">
         {COLLABORATION_CATEGORY_OPTIONS.map(
           (category) => {
             const tags =
@@ -1683,13 +1894,11 @@ function CreatorCollaborationTagsSection({
 
             return (
               <div key={category.value}>
-                <div>
-                  <p className="text-sm font-semibold text-neutral-200">
-                    {category.label}
-                  </p>
-                </div>
+                <p className="text-xs font-medium text-neutral-400">
+                  {category.label}
+                </p>
 
-                <div className="mt-3 flex flex-wrap gap-2">
+                <div className="mt-2.5 flex flex-wrap gap-2">
                   {tags.map((tag) => {
                     const selected =
                       selectedTagIds.has(
@@ -1698,8 +1907,10 @@ function CreatorCollaborationTagsSection({
 
                     const unavailable =
                       disabled ||
-                      (!selected &&
-                        selectionLimitReached)
+                      (
+                        !selected &&
+                        selectionLimitReached
+                      )
 
                     return (
                       <button
@@ -1711,16 +1922,16 @@ function CreatorCollaborationTagsSection({
                           onToggle(tag.id)
                         }
                         className={[
-                          'inline-flex min-h-10 items-center gap-2 rounded-full border px-3.5 py-2 text-xs font-semibold transition disabled:cursor-not-allowed disabled:opacity-40',
+                          'inline-flex min-h-11 items-center gap-1.5 rounded-full border px-3.5 py-2 text-sm font-medium transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#d2ab86] disabled:cursor-not-allowed disabled:opacity-40',
                           selected
-                            ? 'border-cyan-400 bg-cyan-400 text-black'
-                            : 'border-neutral-800 bg-neutral-950 text-neutral-400 hover:border-cyan-500/40 hover:text-cyan-200',
+                            ? 'border-[#e1bd99] bg-[#e1bd99] text-[#171512]'
+                            : 'border-white/10 bg-white/[0.025] text-neutral-300 hover:border-[#d2ab86]/50 hover:text-[#f5f3ef]',
                         ].join(' ')}
                       >
                         {selected ? (
                           <Check
                             aria-hidden="true"
-                            className="h-3.5 w-3.5"
+                            className="h-3.5 w-3.5 shrink-0"
                           />
                         ) : null}
 
@@ -1735,133 +1946,72 @@ function CreatorCollaborationTagsSection({
         )}
       </div>
 
-      <p className="mt-5 text-xs text-neutral-600">
-        {selectionCount.toLocaleString()}/
-        {CREATOR_FIELD_LIMITS.collaborationTagsPerCreator.toLocaleString()}{' '}
-        selected
-      </p>
+      {selectionLimitReached && (
+        <p className="mt-4 text-xs leading-5 text-neutral-500">
+          Maximum of{' '}
+          {CREATOR_FIELD_LIMITS.collaborationTagsPerCreator.toLocaleString()}{' '}
+          interests selected.
+        </p>
+      )}
     </section>
   )
 }
 
 /* =========================================================
- * Enablement requirements
+ * Shared toggle
  * ======================================================= */
 
-function CreatorModeRequirements({
-  creatorModeEnabled,
-  creatorHeadline,
-  publicSocialLinkCount,
-  collaborationTagCount,
+function ToggleSwitch({
+  checked,
+  disabled,
+  label,
+  descriptionId,
+  onChange,
 }: {
-  creatorModeEnabled: boolean
-  creatorHeadline: string
-  publicSocialLinkCount: number
-  collaborationTagCount: number
+  checked: boolean
+  disabled: boolean
+  label: string
+  descriptionId?: string
+  onChange: (value: boolean) => void
 }) {
-  if (!creatorModeEnabled) {
-    return null
-  }
-
-  const requirements = [
-    {
-      label: 'Creator headline',
-      complete:
-        creatorHeadline.trim().length > 0,
-    },
-    {
-      label: 'Public social link',
-      complete: publicSocialLinkCount > 0,
-    },
-    {
-      label: 'Collaboration tag',
-      complete: collaborationTagCount > 0,
-    },
-  ]
-
-  const allComplete = requirements.every(
-    (requirement) =>
-      requirement.complete
-  )
-
   return (
-    <section
-      aria-label="Creator Mode requirements"
-      className={[
-        'mt-6 rounded-2xl border p-4',
-        allComplete
-          ? 'border-emerald-500/25 bg-emerald-500/10'
-          : 'border-amber-500/25 bg-amber-500/10',
-      ].join(' ')}
+    <button
+      type="button"
+      role="switch"
+      aria-checked={checked}
+      aria-label={label}
+      aria-describedby={descriptionId}
+      disabled={disabled}
+      onClick={() =>
+        onChange(!checked)
+      }
+      className="inline-flex min-h-11 shrink-0 items-center justify-center rounded-full focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#d2ab86] disabled:cursor-not-allowed disabled:opacity-50"
     >
-      <p
+      <span
+        aria-hidden="true"
         className={[
-          'text-sm font-semibold',
-          allComplete
-            ? 'text-emerald-200'
-            : 'text-amber-200',
+          'relative block h-7 w-12 rounded-full border transition-colors',
+          checked
+            ? 'border-[#e1bd99] bg-[#e1bd99]'
+            : 'border-white/10 bg-[#292b2e]',
         ].join(' ')}
       >
-        {allComplete
-          ? 'Ready to publish'
-          : 'Complete the required fields'}
-      </p>
-
-      <div className="mt-3 flex flex-wrap gap-2">
-        {requirements.map(
-          (requirement) => (
-            <span
-              key={requirement.label}
-              className={[
-                'inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-xs font-medium',
-                requirement.complete
-                  ? 'border-emerald-500/30 bg-emerald-950/40 text-emerald-300'
-                  : 'border-amber-500/30 bg-amber-950/40 text-amber-300',
-              ].join(' ')}
-            >
-              <span aria-hidden="true">
-                {requirement.complete
-                  ? '✓'
-                  : '·'}
-              </span>
-
-              {requirement.label}
-            </span>
-          )
-        )}
-      </div>
-    </section>
+        <span
+          className={[
+            'absolute left-[3px] top-[3px] h-5 w-5 rounded-full transition-transform motion-reduce:transition-none',
+            checked
+              ? 'translate-x-5 bg-[#171512]'
+              : 'translate-x-0 bg-neutral-400',
+          ].join(' ')}
+        />
+      </span>
+    </button>
   )
 }
 
 /* =========================================================
  * Shared fields
  * ======================================================= */
-
-function SectionHeading({
-  eyebrow,
-  title,
-  id,
-}: {
-  eyebrow: string
-  title: string
-  id: string
-}) {
-  return (
-    <div className="min-w-0">
-      <p className="text-xs font-semibold uppercase tracking-[0.2em] text-neutral-500">
-        {eyebrow}
-      </p>
-
-      <h3
-        id={id}
-        className="mt-2 text-base font-semibold text-white"
-      >
-        {title}
-      </h3>
-    </div>
-  )
-}
 
 function TextField({
   id,
@@ -1895,8 +2045,11 @@ function TextField({
   error?: string
   onChange: (value: string) => void
 }) {
-  const descriptionId = `${id}-description`
-  const errorId = `${id}-error`
+  const descriptionId =
+    `${id}-description`
+
+  const errorId =
+    `${id}-error`
 
   return (
     <label
@@ -1904,12 +2057,11 @@ function TextField({
       className="block min-w-0"
     >
       <span className="flex items-center justify-between gap-3">
-        <span className="text-sm font-medium text-neutral-200">
+        <span className="text-sm font-medium text-[#f5f3ef]">
           {label}
 
           {required ? (
-            <span className="text-cyan-400">
-              {' '}
+            <span className="ml-1 text-[#d2ab86]">
               *
             </span>
           ) : null}
@@ -1947,17 +2099,18 @@ function TextField({
           onChange(event.target.value)
         }
         className={[
-          'mt-2 min-h-11 w-full min-w-0 rounded-xl border bg-black px-3 py-2.5 text-base text-white outline-none transition placeholder:text-neutral-700 disabled:cursor-not-allowed disabled:opacity-60 sm:text-sm',
+          FIELD_INPUT_CLASS,
+          'mt-2',
           error
             ? 'border-red-500/70 focus:border-red-400'
-            : 'border-neutral-800 focus:border-cyan-500',
+            : 'border-white/10 focus:border-[#d2ab86]',
         ].join(' ')}
       />
 
       {description ? (
         <span
           id={descriptionId}
-          className="mt-1.5 block text-xs leading-5 text-neutral-600"
+          className="mt-2 block text-xs leading-5 text-neutral-500"
         >
           {description}
         </span>
@@ -2000,7 +2153,7 @@ function TextAreaField({
       className="block min-w-0"
     >
       <span className="flex items-center justify-between gap-3">
-        <span className="text-sm font-medium text-neutral-200">
+        <span className="text-sm font-medium text-[#f5f3ef]">
           {label}
         </span>
 
@@ -2027,10 +2180,11 @@ function TextAreaField({
           onChange(event.target.value)
         }
         className={[
-          'mt-2 w-full min-w-0 resize-y rounded-xl border bg-black px-3 py-2.5 text-base leading-6 text-white outline-none transition placeholder:text-neutral-700 disabled:cursor-not-allowed disabled:opacity-60 sm:text-sm',
+          FIELD_INPUT_CLASS,
+          'mt-2 resize-y leading-6',
           error
             ? 'border-red-500/70 focus:border-red-400'
-            : 'border-neutral-800 focus:border-cyan-500',
+            : 'border-white/10 focus:border-[#d2ab86]',
         ].join(' ')}
       />
 
@@ -2056,40 +2210,18 @@ function BooleanPreferenceCard({
   onChange: (value: boolean) => void
 }) {
   return (
-    <div className="min-w-0">
-      <div className="flex min-h-[68px] items-center justify-between gap-4 px-4 py-3.5">
-        <div className="min-w-0">
-          <p className="text-sm font-semibold text-white">
-            {title}
-          </p>
-        </div>
+    <div className="min-w-0 px-4 py-2">
+      <div className="flex min-h-12 items-center justify-between gap-4">
+        <p className="min-w-0 text-sm font-medium text-[#f5f3ef]">
+          {title}
+        </p>
 
-        <button
-          type="button"
-          role="switch"
-          aria-checked={checked}
-          aria-label={title}
+        <ToggleSwitch
+          checked={checked}
           disabled={disabled}
-          onClick={() =>
-            onChange(!checked)
-          }
-          className={[
-            'relative h-7 w-12 shrink-0 rounded-full border transition disabled:cursor-not-allowed disabled:opacity-60',
-            checked
-              ? 'border-cyan-300 bg-cyan-400'
-              : 'border-neutral-700 bg-neutral-900',
-          ].join(' ')}
-        >
-          <span
-            aria-hidden="true"
-            className={[
-              'absolute top-1 h-5 w-5 rounded-full shadow transition',
-              checked
-                ? 'left-6 bg-black'
-                : 'left-1 bg-neutral-500',
-            ].join(' ')}
-          />
-        </button>
+          label={title}
+          onChange={onChange}
+        />
       </div>
 
       <FieldError message={error} />
@@ -2107,13 +2239,23 @@ function CharacterCount({
   const nearLimit =
     current >= maximum * 0.9
 
+  /*
+   * Avoid persistent visual noise on untouched fields.
+   *
+   * Existing field limits remain enforced.
+   */
+
+  if (current === 0) {
+    return null
+  }
+
   return (
     <span
       className={[
-        'shrink-0 text-[11px]',
+        'shrink-0 text-[11px] tabular-nums',
         nearLimit
           ? 'text-amber-300'
-          : 'text-neutral-600',
+          : 'text-neutral-500',
       ].join(' ')}
     >
       {current.toLocaleString()}/
@@ -2146,6 +2288,9 @@ function FieldError({
 
 /* =========================================================
  * Result messages
+ *
+ * Successful saves are acknowledged in the existing
+ * primary action area instead of a duplicate status card.
  * ======================================================= */
 
 function FormResultMessage({
@@ -2153,37 +2298,16 @@ function FormResultMessage({
 }: {
   result: SaveCreatorSettingsResult | null
 }) {
-  if (!result) {
+  if (!result || result.success) {
     return null
-  }
-
-  if (result.success) {
-    return (
-      <div
-        role="status"
-        aria-live="polite"
-        className="mt-6 flex items-center gap-2 text-sm font-medium text-emerald-300"
-      >
-        <Check
-          aria-hidden="true"
-          className="h-4 w-4 shrink-0"
-        />
-
-        Changes saved
-      </div>
-    )
   }
 
   return (
     <div
       role="alert"
-      className="mt-6 rounded-2xl border border-red-500/30 bg-red-500/10 px-4 py-3"
+      className="mt-5 rounded-xl border border-red-500/25 bg-red-500/[0.06] px-4 py-3"
     >
-      <p className="text-sm font-semibold text-red-200">
-        Some changes couldn't be saved
-      </p>
-
-      <p className="mt-1 text-xs leading-5 text-red-300/80">
+      <p className="text-sm font-medium text-red-200">
         {result.error}
       </p>
     </div>
@@ -2192,6 +2316,9 @@ function FormResultMessage({
 
 /* =========================================================
  * Disable confirmation
+ *
+ * Existing confirmation and subsequent save semantics
+ * remain unchanged.
  * ======================================================= */
 
 function DisableCreatorModeDialog({
@@ -2209,25 +2336,25 @@ function DisableCreatorModeDialog({
       aria-modal="true"
       aria-labelledby="disable-creator-mode-title"
       aria-describedby="disable-creator-mode-description"
-      className="fixed inset-0 z-[10000] flex items-center justify-center bg-black/85 p-4 text-white"
+      className="fixed inset-0 z-[10000] flex items-end justify-center bg-black/80 p-3 text-white backdrop-blur-sm sm:items-center sm:p-4"
       onClick={onCancel}
     >
       <div
-        className="w-full max-w-md rounded-[2rem] border border-neutral-800 bg-neutral-950 p-5 shadow-2xl"
+        className="w-full max-w-md rounded-[24px] border border-white/10 bg-[#181a1d] p-6 shadow-2xl"
         onClick={(event) =>
           event.stopPropagation()
         }
       >
         <p
           id="disable-creator-mode-title"
-          className="text-lg font-semibold text-white"
+          className="font-serif text-2xl leading-tight tracking-tight text-[#f5f3ef]"
         >
           Disable Creator Mode?
         </p>
 
         <p
           id="disable-creator-mode-description"
-          className="mt-2 text-sm leading-6 text-neutral-400"
+          className="mt-3 text-sm leading-6 text-neutral-400"
         >
           Your creator details, social links,
           tags, and collections will remain
@@ -2237,21 +2364,21 @@ function DisableCreatorModeDialog({
           your public profile after you save.
         </p>
 
-        <div className="mt-5 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+        <div className="mt-6 flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
           <button
             type="button"
             disabled={disabled}
             onClick={onCancel}
-            className="min-h-11 rounded-full border border-neutral-700 px-4 py-2 text-sm font-medium text-neutral-300 transition hover:border-neutral-500 hover:text-white disabled:opacity-50"
+            className={SECONDARY_ACTION_CLASS}
           >
-            Keep Enabled
+            Keep enabled
           </button>
 
           <button
             type="button"
             disabled={disabled}
             onClick={onConfirm}
-            className="min-h-11 rounded-full bg-red-500 px-4 py-2 text-sm font-semibold text-white transition hover:bg-red-400 disabled:opacity-50"
+            className="min-h-11 rounded-full bg-red-500 px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-red-400 disabled:opacity-50"
           >
             Disable Creator Mode
           </button>
@@ -2317,6 +2444,40 @@ function getFirstFieldError(
   field: keyof FormFieldErrors
 ): string | undefined {
   return errors?.[field]?.[0]
+}
+
+/*
+ * Surface nested social link validation errors even when
+ * the optional social links section was collapsed.
+ */
+
+function getFirstSectionError(
+  errors: FormFieldErrors | undefined,
+  section: string
+): string | undefined {
+  if (!errors) {
+    return undefined
+  }
+
+  const exactError =
+    getFirstFieldError(
+      errors,
+      section as keyof FormFieldErrors
+    )
+
+  if (exactError) {
+    return exactError
+  }
+
+  const nestedError =
+    Object.entries(errors).find(
+      ([field, messages]) =>
+        field.startsWith(`${section}.`) &&
+        Array.isArray(messages) &&
+        messages.length > 0
+    )
+
+  return nestedError?.[1]?.[0]
 }
 
 function createClientId(): string {
