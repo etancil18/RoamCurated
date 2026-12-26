@@ -45427,7 +45427,55 @@ const nycData = [
     "tags": "american bistro, raw bar, east coast oysters, shrimp cocktail, steak frites, chicken and waffles, eggs benedict, shakshuka, burgers, steak tartare, comfort food, martinis, classic cocktails, day drinking, bar seating, sidewalk dining, neighborhood institution, park-adjacent",
     "price": "$$$",
     "duration": 1.5
-  }
+  },
+  {
+      "id": "bb075778-1855-4b5c-b24f-4c617b14ed54",
+      "slug": "the-museum-of-modern-art-nyc",
+      "name": "The Museum of Modern Art",
+      "vibe": "immersive, contemplative, intellectual, inspiring, expansive, cosmopolitan",
+      "type": ["museum"],
+      "lat": "40.7614327",
+      "lon": "-73.9776216",
+      "link": "https://www.instagram.com/themuseumofmodernart/?hl=en",
+      "cover": "img/venues/the-museum-of-modern-art-nyc.jpg",
+      "openNow": "TRUE",
+      "hours": [
+        "Sunday: 10:30 AM–5:30 PM",
+        "Monday: 10:30 AM–5:30 PM",
+        "Tuesday: 10:30 AM–5:30 PM",
+        "Wednesday: 10:30 AM–5:30 PM",
+        "Thursday: 10:30 AM–5:30 PM",
+        "Friday: 10:30 AM–8:30 PM",
+        "Saturday: 10:30 AM–5:30 PM"
+      ],
+      "dateEvents": [
+        { "date": "-", "title": "-", "time": "-" },
+        { "date": "-", "title": "-", "time": "-" }
+      ],
+      "hoursNumeric": {
+        "sun": { "open": 10.5, "close": 17.5 },
+        "mon": { "open": 10.5, "close": 17.5 },
+        "tue": { "open": 10.5, "close": 17.5 },
+        "wed": { "open": 10.5, "close": 17.5 },
+        "thu": { "open": 10.5, "close": 17.5 },
+        "fri": { "open": 10.5, "close": 20.5 },
+        "sat": { "open": 10.5, "close": 17.5 }
+      },
+      "dayParts": {
+        "mon": "MD",
+        "tue": "MD",
+        "wed": "MD",
+        "thu": "MD",
+        "fri": "A",
+        "sat": "MD",
+        "sun": "MD"
+      },
+      "timeCategory": "morning, midday, afternoon",
+      "energyRamp": 2,
+      "tags": "modern art, contemporary art, abstract, expressionism, surrealism, cubism, pop art, painting, sculpture, photography, architecture, industrial design, film, performance art, multimedia installations, rotating exhibitions, sculpture, art history, collections",
+      "price": "$$",
+      "duration": 2.5
+    }
 ];
 
 export default nycData;
