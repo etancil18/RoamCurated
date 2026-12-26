@@ -15434,8 +15434,8 @@ const nycData = [
        "slug": "knockdown-center",    "name": "Knockdown Center",
     "vibe": "Industrial, Concert, Open-Air, Artsy, Experimental, Creative, Curated, Dance, Underground",
     "type": ["music", "club"],
-        "lat": "40.7152788",
-    "lon": "-73.9136706",
+        "lat": "40.7157764",
+    "lon": "-73.9144982",
     "link": "https://www.instagram.com/knockdowncenter/?hl=en",
     "cover": "img/venues/Knockdown Center.jpg",
     "openNow": "TRUE",
@@ -45334,6 +45334,7 @@ const nycData = [
 },
 {
   "id": "48d7c1fe-ea22-4415-b931-c9fddb8abd91",
+  "slug": "choice-market-nyc",
   "name": "Choice Market",
   "vibe": "relaxed, rustic, communal, bohemian, welcoming, unpretentious",
   "type": ["breakfast", "brunch", "cafe"],
@@ -45388,7 +45389,7 @@ const nycData = [
     "lat": "40.6895015",
     "lon": "-73.9732615",
     "link": "https://www.instagram.com/waltersbk/?hl=en",
-    "cover": "img/venues/walters-nyc.jpg",
+    "cover": "img/venues/walters-nyc.png",
     "openNow": "TRUE",
     "hours": [
       "Sunday: 9:00 AM–10:00 PM",

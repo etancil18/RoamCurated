@@ -1,6 +1,7 @@
 'use client'
 
 import {
+  useEffect,
   useRef,
   useState,
   type FormEvent,
@@ -105,6 +106,28 @@ const EDITORIAL_VENUE_CITIES =
   )
 
 /* ============================================================
+ * EDITORIAL VENUE SEARCH
+ *
+ * Reuse the existing authenticated canonical venue search API.
+ * Only selected database UUIDs are submitted as references.
+ * ============================================================ */
+
+const VENUE_SEARCH_ENDPOINT =
+  '/api/venue-admin/editorial/venues/search'
+
+const VENUE_SEARCH_MIN_LENGTH = 2
+const VENUE_SEARCH_MAX_LENGTH = 120
+const VENUE_SEARCH_LIMIT = 20
+const VENUE_SEARCH_DEBOUNCE_MS = 300
+
+type EditorialVenueSearchResult = {
+  id: string
+  name: string
+  city: string | null
+  matched_on: string | null
+}
+
+/* ============================================================
  * REQUEST HELPERS
  * ============================================================ */
 
@@ -114,8 +137,11 @@ async function request<T>(
 ): Promise<T> {
   const response = await fetch(url, {
     ...init,
+
     credentials: 'same-origin',
+
     cache: 'no-store',
+
     headers: {
       'Content-Type': 'application/json',
     },
@@ -150,6 +176,7 @@ async function mutate(
     MUTATION_ENDPOINT,
     {
       method: 'POST',
+
       body: JSON.stringify(body),
     },
   )
@@ -247,6 +274,431 @@ function CitySelect({
         </option>
       ))}
     </select>
+  )
+}
+
+/* ============================================================
+ * EDITORIAL VENUE — SEARCHABLE REFERENCE SELECTOR
+ *
+ * Searches the canonical venue inventory through the existing
+ * administrator-only search endpoint.
+ *
+ * Search text and selected venue identity remain independent.
+ * Free-text venue names are never submitted as target IDs.
+ *
+ * Same-city results are prioritized, while references to
+ * venues in other cities remain selectable.
+ *
+ * Debounced requests are cancelled when superseded or when
+ * the selector is unmounted.
+ * ============================================================ */
+
+function VenueReferenceSelector({
+  editionCity,
+  attachedVenueId,
+  disabled,
+  onSave,
+}: {
+  editionCity: string | null
+  attachedVenueId: string | null
+  disabled: boolean
+  onSave: (venue: EditorialVenueSearchResult) => void
+}) {
+  const requestVersionRef = useRef(0)
+
+  const [query, setQuery] =
+    useState('')
+
+  const [results, setResults] =
+    useState<EditorialVenueSearchResult[]>([])
+
+  const [selectedVenue, setSelectedVenue] =
+    useState<EditorialVenueSearchResult | null>(
+      null,
+    )
+
+  const [searching, setSearching] =
+    useState(false)
+
+  const [searchError, setSearchError] =
+    useState<string | null>(null)
+
+  const [hasSearched, setHasSearched] =
+    useState(false)
+
+  const normalizedQuery =
+    query.replace(/\s+/g, ' ').trim()
+
+  const normalizedEditionCity =
+    normalizeCityKey(editionCity ?? '')
+
+  useEffect(() => {
+    const searchQuery =
+      query.replace(/\s+/g, ' ').trim()
+
+    if (
+      searchQuery.length < VENUE_SEARCH_MIN_LENGTH ||
+      searchQuery.length > VENUE_SEARCH_MAX_LENGTH ||
+      disabled
+    ) {
+      return
+    }
+
+    const controller =
+      new AbortController()
+
+    const requestVersion =
+      requestVersionRef.current
+
+    const timeout = window.setTimeout(() => {
+      async function searchVenues() {
+        try {
+          const params = new URLSearchParams({
+            q: searchQuery,
+
+            limit: String(VENUE_SEARCH_LIMIT),
+          })
+
+          const result = await request<{
+            venues: EditorialVenueSearchResult[]
+          }>(
+            `${VENUE_SEARCH_ENDPOINT}?${params.toString()}`,
+            {
+              signal: controller.signal,
+            },
+          )
+
+          if (
+            controller.signal.aborted ||
+            requestVersion !== requestVersionRef.current
+          ) {
+            return
+          }
+
+          const venues =
+            Array.isArray(result.venues)
+              ? result.venues
+              : []
+
+          // Prefer the Edition's city without restricting
+          // the search to that city.
+
+          const orderedVenues =
+            normalizedEditionCity
+              ? [...venues].sort((a, b) => {
+                  const aMatches =
+                    normalizeCityKey(a.city ?? '') ===
+                    normalizedEditionCity
+
+                  const bMatches =
+                    normalizeCityKey(b.city ?? '') ===
+                    normalizedEditionCity
+
+                  return Number(bMatches) -
+                    Number(aMatches)
+                })
+              : venues
+
+          setResults(orderedVenues)
+
+          setHasSearched(true)
+
+          setSearchError(null)
+        } catch (error) {
+          if (
+            controller.signal.aborted ||
+            requestVersion !== requestVersionRef.current
+          ) {
+            return
+          }
+
+          setResults([])
+
+          setHasSearched(false)
+
+          setSearchError(
+            error instanceof Error
+              ? error.message
+              : 'Could not search venues.',
+          )
+        } finally {
+          if (
+            !controller.signal.aborted &&
+            requestVersion === requestVersionRef.current
+          ) {
+            setSearching(false)
+          }
+        }
+      }
+
+      void searchVenues()
+    }, VENUE_SEARCH_DEBOUNCE_MS)
+
+    return () => {
+      window.clearTimeout(timeout)
+
+      controller.abort()
+    }
+  }, [
+    query,
+    normalizedEditionCity,
+    disabled,
+  ])
+
+  function changeQuery(value: string) {
+    requestVersionRef.current += 1
+
+    const normalized =
+      value.replace(/\s+/g, ' ').trim()
+
+    setQuery(value)
+
+    setSelectedVenue(null)
+
+    setResults([])
+
+    setSearchError(null)
+
+    setHasSearched(false)
+
+    setSearching(
+      normalized.length >= VENUE_SEARCH_MIN_LENGTH &&
+      normalized.length <= VENUE_SEARCH_MAX_LENGTH,
+    )
+  }
+
+  function selectVenue(
+    venue: EditorialVenueSearchResult,
+  ) {
+    requestVersionRef.current += 1
+
+    setSelectedVenue(venue)
+
+    setQuery('')
+
+    setResults([])
+
+    setSearching(false)
+
+    setHasSearched(false)
+
+    setSearchError(null)
+  }
+
+  function clearSelectedVenue() {
+    requestVersionRef.current += 1
+
+    setSelectedVenue(null)
+
+    setQuery('')
+
+    setResults([])
+
+    setSearching(false)
+
+    setHasSearched(false)
+
+    setSearchError(null)
+  }
+
+  function saveVenue(
+    event: FormEvent<HTMLFormElement>,
+  ) {
+    event.preventDefault()
+
+    if (
+      disabled ||
+      !selectedVenue ||
+      selectedVenue.id === attachedVenueId
+    ) {
+      return
+    }
+
+    onSave(selectedVenue)
+  }
+
+  return (
+    <form
+      className="space-y-3"
+      onSubmit={saveVenue}
+    >
+      {attachedVenueId && (
+        <div className="rounded-lg border border-emerald-500/20 bg-emerald-500/5 px-3 py-2">
+          <p className="text-xs font-medium text-emerald-300">
+            Venue reference attached
+          </p>
+
+          <p className="mt-1 text-xs leading-5 text-slate-400">
+            Search for another venue to replace the
+            existing reference.
+          </p>
+        </div>
+      )}
+
+      <label className="block space-y-2">
+        <span className="text-xs text-slate-400">
+          {attachedVenueId
+            ? 'Replace venue'
+            : 'Find a venue'}
+        </span>
+
+        <input
+          type="search"
+          value={query}
+          disabled={disabled}
+          maxLength={VENUE_SEARCH_MAX_LENGTH}
+          autoComplete="off"
+          placeholder="Search Roam venues..."
+          className={INPUT_CLASS}
+          onChange={(event) =>
+            changeQuery(event.target.value)
+          }
+        />
+      </label>
+
+      {!selectedVenue &&
+        normalizedQuery.length > 0 &&
+        normalizedQuery.length <
+          VENUE_SEARCH_MIN_LENGTH && (
+          <p className="text-xs text-slate-500">
+            Enter at least two characters.
+          </p>
+        )}
+
+      {searching && !disabled && (
+        <p
+          role="status"
+          className="text-xs text-blue-300"
+        >
+          Searching venues…
+        </p>
+      )}
+
+      {searchError && (
+        <p
+          role="alert"
+          className="text-xs text-red-300"
+        >
+          {searchError}
+        </p>
+      )}
+
+      {!searching &&
+        hasSearched &&
+        normalizedQuery.length >=
+          VENUE_SEARCH_MIN_LENGTH &&
+        results.length === 0 && (
+          <p className="text-xs text-slate-400">
+            No venues found. Try a different name.
+          </p>
+        )}
+
+      {!selectedVenue && results.length > 0 && (
+        <div
+          aria-label="Venue search results"
+          className="max-h-64 space-y-1 overflow-y-auto rounded-lg border border-slate-700 bg-[#0b1423] p-1"
+        >
+          {results.map((venue) => {
+            const venueCity =
+              normalizeCityKey(venue.city ?? '')
+
+            const cityLabel =
+              SUPPORTED_CITIES.find(
+                (city) => city.value === venueCity,
+              )?.label ??
+              venue.city ??
+              'City unavailable'
+
+            return (
+              <button
+                key={venue.id}
+                type="button"
+                disabled={disabled}
+                onClick={() =>
+                  selectVenue(venue)
+                }
+                className={[
+                  'w-full rounded-md px-3 py-2.5',
+                  'text-left transition',
+                  'hover:bg-white/5',
+                  'disabled:opacity-40',
+                  venue.id === attachedVenueId
+                    ? 'bg-emerald-500/5'
+                    : '',
+                ].join(' ')}
+              >
+                <span className="block text-sm font-medium text-white">
+                  {venue.name}
+                </span>
+
+                <span className="mt-1 block text-xs text-slate-400">
+                  {cityLabel}
+
+                  {venue.id === attachedVenueId && (
+                    <span className="ml-2 text-emerald-300">
+                      · Attached
+                    </span>
+                  )}
+                </span>
+              </button>
+            )
+          })}
+        </div>
+      )}
+
+      {selectedVenue && (
+        <div className="rounded-lg border border-blue-400/40 bg-blue-500/10 p-3">
+          <div className="flex items-start justify-between gap-2">
+            <div className="min-w-0">
+              <p className="text-sm font-medium text-white">
+                {selectedVenue.name}
+              </p>
+
+              <p className="mt-1 text-xs text-slate-400">
+                {
+                  SUPPORTED_CITIES.find(
+                    (city) =>
+                      city.value ===
+                      normalizeCityKey(
+                        selectedVenue.city ?? '',
+                      ),
+                  )?.label ??
+                  selectedVenue.city ??
+                  'City unavailable'
+                }
+              </p>
+            </div>
+
+            <button
+              type="button"
+              disabled={disabled}
+              aria-label="Clear selected venue"
+              className="shrink-0 rounded-md px-2 py-1 text-sm text-slate-400 transition hover:bg-white/10 hover:text-white"
+              onClick={clearSelectedVenue}
+            >
+              ×
+            </button>
+          </div>
+        </div>
+      )}
+
+      <button
+        type="submit"
+        disabled={
+          disabled ||
+          !selectedVenue ||
+          selectedVenue.id === attachedVenueId
+        }
+        className={`${BUTTON_CLASS} w-full`}
+      >
+        {selectedVenue &&
+        selectedVenue.id === attachedVenueId
+          ? 'Already attached'
+          : attachedVenueId
+            ? 'Replace venue reference'
+            : 'Attach venue reference'}
+      </button>
+    </form>
   )
 }
 
@@ -634,6 +1086,7 @@ export default function RoamEditionComposer({
       )
     } finally {
       busyRef.current = false
+
       setBusy(false)
     }
   }
@@ -820,6 +1273,51 @@ export default function RoamEditionComposer({
   }
 
   /* ========================================================
+   * DELETE PAGE
+   *
+   * Reuse the existing revision-aware page deletion mutation.
+   *
+   * Accessible from both the page library and the selected
+   * page's content controls.
+   *
+   * The existing server remains authoritative over deletion.
+   * The composition reload preserves an existing selection
+   * or selects the first remaining page.
+   * ====================================================== */
+
+  function deletePage(pageId: string) {
+    if (
+      busyRef.current ||
+      !composition ||
+      !revision ||
+      !canEdit ||
+      !pages.some((page) => page.id === pageId)
+    ) {
+      return
+    }
+
+    if (
+      !window.confirm(
+        'Delete this page and all of its content?',
+      )
+    ) {
+      return
+    }
+
+    void changeRevision({
+      action:
+        'mutate_pages',
+
+      operation:
+        'delete',
+
+      pageId,
+
+      payload: {},
+    })
+  }
+
+  /* ========================================================
    * CREATE BLOCK
    * ====================================================== */
 
@@ -885,6 +1383,7 @@ export default function RoamEditionComposer({
       setError(
         'Select a photograph or video to upload.',
       )
+
       return
     }
 
@@ -1303,6 +1802,31 @@ export default function RoamEditionComposer({
                       {direction === -1 ? '↑' : '↓'}
                     </button>
                   ))}
+
+                  {/* ========================================
+                      EDITORIAL PAGE LIBRARY — DELETE PAGE
+                  ======================================== */}
+
+                  <button
+                    type="button"
+                    disabled={busy || !canEdit}
+                    aria-label={`Delete page ${index + 1}`}
+                    title={`Delete page ${index + 1}`}
+                    className={[
+                      'shrink-0 rounded-lg border',
+                      'border-red-500/20 px-2 py-2',
+                      'text-sm text-red-300 transition',
+                      'hover:border-red-400/50',
+                      'hover:bg-red-500/10',
+                      'disabled:cursor-not-allowed',
+                      'disabled:opacity-40',
+                    ].join(' ')}
+                    onClick={() =>
+                      deletePage(page.id)
+                    }
+                  >
+                    ×
+                  </button>
                 </div>
               ))}
             </fieldset>
@@ -1967,8 +2491,54 @@ export default function RoamEditionComposer({
                           />
                         )}
 
-                        {(block.block_type === 'venue_reference' ||
-                          block.block_type === 'collection_reference') && (
+                        {/* ======================================
+                            EDITORIAL VENUE REFERENCE — SEARCH
+
+                            Submit the selected canonical UUID.
+                            Preserve the existing revision-aware
+                            mutation and reference identity.
+                        ====================================== */}
+
+                        {block.block_type === 'venue_reference' && (
+                          <VenueReferenceSelector
+                            editionCity={revision.city}
+
+                            attachedVenueId={
+                              reference?.venue_id ?? null
+                            }
+
+                            disabled={busy || !canEdit}
+
+                            onSave={(venue) => void changeRevision({
+                              action:
+                                'set_reference',
+
+                              pageId:
+                                selectedPage.id,
+
+                              blockId:
+                                block.id,
+
+                              referenceId:
+                                reference?.id ?? null,
+
+                              referenceType:
+                                'venue',
+
+                              targetId:
+                                venue.id,
+                            })}
+                          />
+                        )}
+
+                        {/* ======================================
+                            EDITORIAL COLLECTION REFERENCES
+
+                            Existing Collection ID workflow.
+                            No changes to the mutation contract.
+                        ====================================== */}
+
+                        {block.block_type === 'collection_reference' && (
                           <form
                             className="space-y-2"
 
@@ -1977,11 +2547,6 @@ export default function RoamEditionComposer({
 
                               const form =
                                 new FormData(event.currentTarget)
-
-                              const referenceType =
-                                block.block_type === 'venue_reference'
-                                  ? 'venue'
-                                  : 'collection'
 
                               void changeRevision({
                                 action:
@@ -1996,7 +2561,8 @@ export default function RoamEditionComposer({
                                 referenceId:
                                   reference?.id ?? null,
 
-                                referenceType,
+                                referenceType:
+                                  'collection',
 
                                 targetId:
                                   readFormString(form, 'targetId'),
@@ -2006,7 +2572,7 @@ export default function RoamEditionComposer({
                             <input
                               name="targetId"
                               required
-                              placeholder="Venue or Collection ID"
+                              placeholder="Collection ID"
                               defaultValue={
                                 reference?.venue_id ??
                                 reference?.collection_id ??
@@ -2032,26 +2598,9 @@ export default function RoamEditionComposer({
 
                     className={`${BUTTON_CLASS} text-red-300`}
 
-                    onClick={() => {
-                      if (
-                        !window.confirm(
-                          'Delete this page and all of its content?',
-                        )
-                      ) return
-
-                      void changeRevision({
-                        action:
-                          'mutate_pages',
-
-                        operation:
-                          'delete',
-
-                        pageId:
-                          selectedPage.id,
-
-                        payload: {},
-                      })
-                    }}
+                    onClick={() =>
+                      deletePage(selectedPage.id)
+                    }
                   >
                     Delete page
                   </button>
@@ -2060,7 +2609,7 @@ export default function RoamEditionComposer({
 
               {/* ============================================
                   EDITORIAL REVIEW WORKFLOW
-              ============================================ */}
+              ============================================= */}
 
               <section className="space-y-3 border-t border-slate-700 pt-4">
                 <h2 className="text-sm font-semibold">
@@ -2119,7 +2668,9 @@ export default function RoamEditionComposer({
                     <button
                       type="button"
                       disabled={busy}
+
                       className={BUTTON_CLASS}
+
                       onClick={() => void changeRevision({
                         action:
                           'transition_status',
@@ -2134,7 +2685,9 @@ export default function RoamEditionComposer({
                     <button
                       type="button"
                       disabled={busy}
+
                       className={PRIMARY_BUTTON_CLASS}
+
                       onClick={() => void changeRevision({
                         action:
                           'transition_status',
@@ -2195,6 +2748,7 @@ export default function RoamEditionComposer({
                 <span
                   className={[
                     'rounded-full border px-2.5 py-1',
+
                     'text-xs font-medium',
 
                     isEditionPublic
