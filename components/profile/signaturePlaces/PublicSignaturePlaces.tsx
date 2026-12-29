@@ -82,13 +82,6 @@ export default function PublicSignaturePlaces({
                     aria-hidden="true"
                     className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/20 via-transparent to-transparent"
                   />
-
-                  <span
-                    aria-hidden="true"
-                    className="absolute right-2.5 top-2.5 flex h-7 w-7 items-center justify-center rounded-full bg-black/35 text-sm text-white backdrop-blur-md"
-                  >
-                    ↗
-                  </span>
                 </div>
 
                 <div className="min-w-0 px-0.5 pt-3">
