@@ -12,6 +12,8 @@ import CreatorModeForm from '@/components/profile/creator/CreatorModeForm'
 
 import CreatorKnowledgeAnswersEditor from '@/components/profile/creator/CreatorKnowledgeAnswersEditor'
 
+import SignaturePlacesEditor from '@/components/profile/signaturePlaces/SignaturePlacesEditor'
+
 import {
   CreatorSettingsLoadError,
   getCreatorSettings,
@@ -25,6 +27,12 @@ import {
   CreatorOnboardingLoadError,
   getPrivateCreatorOnboarding,
 } from '@/lib/creator-onboarding/getCreatorOnboarding'
+
+import {
+  getOwnSignaturePlaces,
+  SignaturePlacesLoadError,
+  type OwnSignaturePlacesData,
+} from '@/lib/profile/signaturePlaces/queries'
 
 import {
   createServerClient,
@@ -57,7 +65,6 @@ export const metadata: Metadata = {
  * Creator workspace visual system
  *
  * Mobile-first, Collection-led creator experience.
- *
  * Inactive creators receive a focused activation journey.
  * Active creators receive a creative workspace rather
  * than an extended onboarding questionnaire.
@@ -180,6 +187,51 @@ export default async function CreatorSettingsPage() {
     }
   }
 
+  /* =======================================================
+   * Signature places
+   *
+   * Independent of Creator Mode activation and
+   * creator knowledge state.
+   *
+   * A failed load must never be interpreted as an
+   * empty list of saved selections.
+   * ===================================================== */
+
+  let signaturePlaces:
+    OwnSignaturePlacesData | null =
+      null
+
+  try {
+    const supabase =
+      await createServerClient()
+
+    signaturePlaces =
+      await getOwnSignaturePlaces({
+        supabase,
+      })
+  } catch (error) {
+    if (
+      error instanceof
+      SignaturePlacesLoadError
+    ) {
+      console.error(
+        '[app/profile/creator/page] Signature places failed to load:',
+        {
+          code:
+            error.code,
+
+          message:
+            error.message,
+        }
+      )
+    } else {
+      console.error(
+        '[app/profile/creator/page] Unexpected signature places load failure:',
+        error
+      )
+    }
+  }
+
   const creatorModeEnabled =
     baseProfile
       .creator_mode_enabled ===
@@ -253,6 +305,36 @@ export default async function CreatorSettingsPage() {
         />
 
         {creatorModeEnabled ? (
+          <div className="mt-8 min-w-0 sm:mt-11">
+            <CreatorCollectionsSection
+              creatorModeEnabled={
+                true
+              }
+            />
+          </div>
+        ) : null}
+
+        {/* Independent signature places editor */}
+
+        <div
+          id="signature-places"
+          className="mt-7 min-w-0 scroll-mt-32 sm:mt-10"
+        >
+          {signaturePlaces ? (
+            <SignaturePlacesEditor
+              initialItems={
+                signaturePlaces.items
+              }
+              canDisplayPublicly={
+                signaturePlaces.canDisplayPublicly
+              }
+            />
+          ) : (
+            <SignaturePlacesLoadFailure />
+          )}
+        </div>
+
+        {creatorModeEnabled ? (
           <CreatorWorkspace
             settings={
               settings
@@ -280,7 +362,6 @@ export default async function CreatorSettingsPage() {
  * Page header
  *
  * Account and profile navigation remain available.
- *
  * Publication status is informational, not a completion
  * score or additional eligibility requirement.
  * ======================================================= */
@@ -464,6 +545,9 @@ function CreatorActivationExperience({
  *
  * Collections take precedence over account configuration.
  *
+ * The active Collections section is rendered at page
+ * level, followed by independent signature places.
+ *
  * Creator settings and knowledge remain independently
  * accessible through native progressive disclosure.
  *
@@ -483,12 +567,6 @@ function CreatorWorkspace({
 }) {
   return (
     <div className="mt-8 min-w-0 space-y-7 sm:mt-11 sm:space-y-10">
-      <CreatorCollectionsSection
-        creatorModeEnabled={
-          true
-        }
-      />
-
       <div className="min-w-0 overflow-hidden rounded-[20px] border border-white/10 bg-[#151618] sm:rounded-[24px]">
         <CreatorProfileSettingsSection
           settings={
@@ -783,6 +861,46 @@ function DisclosureIndicator() {
 }
 
 /* =========================================================
+ * Signature places load failure
+ *
+ * Isolated from existing creator settings error handling.
+ *
+ * Do not mount an empty editable list when the owner's
+ * persisted selections could not be loaded.
+ * ======================================================= */
+
+function SignaturePlacesLoadFailure() {
+  return (
+    <section
+      role="alert"
+      aria-labelledby="signature-places-error-title"
+      className="w-full min-w-0 rounded-[1.75rem] border border-[#e1bd99]/15 bg-[#e1bd99]/[0.025] p-5 sm:p-6"
+    >
+      <h2
+        id="signature-places-error-title"
+        className="font-serif text-xl text-[#f5f3ef] sm:text-2xl"
+      >
+        If you know me, you know these places.
+      </h2>
+
+      <p className="mt-2 text-sm leading-6 text-[#bdb9b2]">
+        Your saved places could not be loaded.
+        Please try again.
+      </p>
+
+      <a
+        href={
+          CREATOR_ROUTES.settings
+        }
+        className={`mt-4 ${SECONDARY_ACTION_CLASS}`}
+      >
+        Try again
+      </a>
+    </section>
+  )
+}
+
+/* =========================================================
  * Safe loader failure state
  *
  * Existing error presentation and recovery destinations
@@ -827,7 +945,7 @@ function CreatorSettingsLoadFailure({
 
             <Link
               href="/profile"
-              className="inline-flex min-h-11 items-center justify-center rounded-full border border-neutral-700 px-4 py-2.5 text-sm font-medium text-neutral-300 transition hover:border-neutral-500 hover:text-white"
+              className="inline-flex min-h-11 items-center justify-center rounded-full border border-neutral-700 bg-neutral-950 px-4 py-2.5 text-sm font-medium text-neutral-300 transition hover:border-neutral-500 hover:text-white"
             >
               Back to profile
             </Link>

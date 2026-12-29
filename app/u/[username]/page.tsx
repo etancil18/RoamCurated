@@ -11,6 +11,7 @@ import PublicRoamCard from '@/components/public-profile/PublicRoamCard'
 import PublicProfileViewLogger from '@/components/public-profile/PublicProfileViewLogger'
 import CreatorContentCarousel from '@/components/public-profile/creator/CreatorContentCarousel'
 import CreatorReputationCard from '@/components/public-profile/creator/CreatorReputationCard'
+import PublicSignaturePlaces from '@/components/profile/signaturePlaces/PublicSignaturePlaces'
 
 import {
   getPublicCreatorProfile,
@@ -23,6 +24,10 @@ import {
   safelyLoadPublicCreatorReputation,
 } from '@/lib/reputation/safelyLoadPublicCreatorReputation'
 import { createServerClient } from '@/lib/supabase/server'
+
+import {
+  safelyLoadPublicSignaturePlaces,
+} from '@/lib/profile/signaturePlaces/queries'
 
 import type {
   PublicCreatorBundle,
@@ -227,6 +232,12 @@ export default async function PublicUserProfilePage({
         })
       : Promise.resolve(null)
 
+    const signaturePlacesPromise =
+      safelyLoadPublicSignaturePlaces({
+        supabase,
+        userId: profile.id,
+      })
+
   const [
     existingFollowResult,
     publicStatsResult,
@@ -237,6 +248,7 @@ export default async function PublicUserProfilePage({
     creatorBundle,
     creatorMap,
     creatorReputationResult,
+    signaturePlaces,
   ] = await Promise.all([
     user && !isOwnProfile
       ? supabase
@@ -371,6 +383,8 @@ export default async function PublicUserProfilePage({
     creatorMapPromise,
 
     creatorReputationPromise,
+
+    signaturePlacesPromise,
   ])
 
   if (existingFollowResult.error) {
@@ -766,6 +780,10 @@ const followingCount =
           </section>
         )}
 
+        <PublicSignaturePlaces
+          places={signaturePlaces}
+        />
+
         {isCreator ? (
           <div className="mt-10 space-y-20 sm:mt-14 sm:space-y-24">
             {creatorMap ? (
@@ -777,7 +795,7 @@ const followingCount =
                 <ProfileSectionHeading
                   id="creator-exploration-map-title"
                   eyebrow="Their footprint"
-                  title={`Places ${creatorDisplayName} knows`}
+                  title={`Places ${creatorDisplayName} visited`}
                 />
 
                 <div className="overflow-hidden rounded-[2rem] bg-white/[0.025] shadow-[0_24px_80px_rgba(0,0,0,0.2)] ring-1 ring-white/[0.065]">
@@ -806,7 +824,7 @@ const followingCount =
               >
                 <ProfileSectionHeading
                   id="creator-guides-title"
-                  eyebrow="Their picks"
+                  eyebrow="Their Collections"
                   title="Places worth knowing"
                 />
 
@@ -860,7 +878,7 @@ const followingCount =
               >
                 <ProfileSectionHeading
                   id="creator-earned-reputation-heading"
-                  eyebrow="What they know"
+                  eyebrow="Reputation"
                   title="Reputation earned through real activity"
                 />
 
@@ -928,7 +946,7 @@ const followingCount =
                         Recent moments
                       </p>
 
-                      <h2 className="mt-2 text-xl font-black tracking-tight text-white">
+                      <h2 className="sr-only">
                         Roams worth sharing
                       </h2>
 
@@ -972,7 +990,7 @@ const followingCount =
                   Taste
                 </p>
 
-                <h2 className="mt-2 text-xl font-black tracking-tight text-white">
+                <h2 className="sr-only">
                   Their kind of city
                 </h2>
 
@@ -1071,7 +1089,7 @@ function ProfileSectionHeading({
 
         <h2
           id={id}
-          className="mt-3 max-w-3xl text-2xl font-black tracking-[-0.035em] text-white sm:text-[2rem]"
+          className="sr-only"
         >
           {title}
         </h2>

@@ -7762,6 +7762,59 @@ export type Database = {
           },
         ]
       }
+      profile_signature_places: {
+        Row: {
+          created_at: string
+          id: string
+          position: number
+          prompt_key: string
+          updated_at: string
+          user_id: string
+          venue_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          id?: string
+          position: number
+          prompt_key: string
+          updated_at?: string
+          user_id: string
+          venue_id: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          position?: number
+          prompt_key?: string
+          updated_at?: string
+          user_id?: string
+          venue_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "profile_signature_places_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "profile_signature_places_venue_id_fkey"
+            columns: ["venue_id"]
+            isOneToOne: false
+            referencedRelation: "venue_rsvps_view"
+            referencedColumns: ["venue_id"]
+          },
+          {
+            foreignKeyName: "profile_signature_places_venue_id_fkey"
+            columns: ["venue_id"]
+            isOneToOne: false
+            referencedRelation: "venues"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       profiles: {
         Row: {
           age_range: string | null
@@ -18794,6 +18847,7 @@ export type Database = {
         Args: { p_collection_id: string; p_item_ids: string[] }
         Returns: undefined
       }
+      roam_save_signature_places: { Args: { p_places: Json }; Returns: number }
       roam_save_tastemaker_invitation_campaign_draft: {
         Args: {
           p_actor_user_id: string
@@ -18860,6 +18914,10 @@ export type Database = {
           p_suggested_venue_ids: string[]
         }
         Returns: Json
+      }
+      roam_signature_place_venue_is_eligible: {
+        Args: { p_city: string; p_name: string; p_venue_id: string }
+        Returns: boolean
       }
       roam_submit_creator_venue: {
         Args: {
