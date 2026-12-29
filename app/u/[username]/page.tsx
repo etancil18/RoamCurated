@@ -855,18 +855,14 @@ const followingCount =
                   title="Nights and routes worth remembering"
                 />
 
-                <div className="overflow-hidden rounded-[2rem] bg-gradient-to-br from-white/[0.05] via-white/[0.025] to-indigo-400/[0.04] shadow-[0_24px_80px_rgba(0,0,0,0.2)] ring-1 ring-white/[0.065]">
-                  <div className="p-4 sm:p-5">
-                    <CreatorContentCarousel label="Recent creator moments">
-                      {snapshots.map((snapshot) => (
-                        <PublicRoamCard
-                          key={snapshot.id}
-                          snapshot={snapshot}
-                        />
-                      ))}
-                    </CreatorContentCarousel>
-                  </div>
-                </div>
+                <CreatorContentCarousel label="Recent creator moments">
+                  {snapshots.map((snapshot) => (
+                    <PublicRoamCard
+                      key={snapshot.id}
+                      snapshot={snapshot}
+                    />
+                  ))}
+                </CreatorContentCarousel>
               </section>
             ) : null}
 
