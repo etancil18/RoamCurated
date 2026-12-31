@@ -663,22 +663,6 @@ function CreatorExplorationMapSurface({
             : 'places'}{' '}
           mapped
         </p>
-
-        <div className="mt-2 flex flex-wrap gap-1.5 text-[10px] font-semibold">
-          {exploredCount > 0 ? (
-            <span className="rounded-full border border-cyan-400/20 bg-cyan-400/10 px-2 py-1 text-cyan-200">
-              {exploredCount.toLocaleString()}{' '}
-              explored
-            </span>
-          ) : null}
-
-          {recommendedCount > 0 ? (
-            <span className="rounded-full border border-violet-400/20 bg-violet-400/10 px-2 py-1 text-violet-200">
-              {recommendedCount.toLocaleString()}{' '}
-              recommended
-            </span>
-          ) : null}
-        </div>
       </div>
 
       <div

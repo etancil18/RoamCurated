@@ -596,7 +596,7 @@ export default function CreatorOnboardingPage() {
     if (hasUnsavedChanges) {
       const shouldLeave =
         window.confirm(
-          'You have unsaved changes. Previously saved answers will still be here when you return. Skip creator setup and explore Roam?'
+          'You have unsaved changes. Previously saved answers will still be here when you return. Skip these questions and continue to your creator profile?'
         )
 
       if (!shouldLeave) {
@@ -606,7 +606,7 @@ export default function CreatorOnboardingPage() {
 
     // Skipping does not mark onboarding complete.
     // Existing persisted answers remain available later.
-    router.replace('/explore')
+    router.replace('/profile/creator')
   }
 
   async function handleConfirmAnswer() {
